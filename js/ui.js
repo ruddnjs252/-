@@ -14,6 +14,12 @@ const introStyle = document.createElement("style");
 introStyle.innerHTML = `
             .intro-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: black; color: white; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 5000; transition: opacity 0.5s ease; user-select: none; }
             .hidden-screen { opacity: 0; pointer-events: none; }
+            .title-screen { overflow: hidden; cursor: pointer; background: #000 url("assets/intro/title-poster.jpg") center / cover no-repeat; }
+            .title-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; z-index: 0; pointer-events: none; }
+            .title-video.is-unavailable { display: none; }
+            .title-shade { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.16) 0%, transparent 48%, rgba(0, 0, 0, 0.58) 100%); }
+            .title-version { position: absolute; top: 20px; right: 24px; z-index: 2; font-size: 14px; color: #d7c6aa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(0, 0, 0, 0.42); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 220, 165, 0.28); pointer-events: none; }
+            .title-prompt { position: absolute; left: 50%; bottom: clamp(24px, 6vh, 64px); z-index: 2; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 40px); color: #f2dfbd; font-size: clamp(13px, 1.3vw, 17px); letter-spacing: 0.08em; text-align: center; text-shadow: 0 2px 8px #000, 0 0 18px rgba(255, 174, 75, 0.75); animation: pulse-noti 1.5s infinite; pointer-events: none; }
             .lobby-btn { background: #333; color: white; border: 2px solid #555; padding: 10px 20px; font-weight: bold; cursor: pointer; border-radius: 6px; transition: 0.2s; }
             .lobby-btn:hover { background: #555; border-color: gold; }
             .lobby-btn.selected { background: #555; border-color: gold; color: gold; box-shadow: 0 0 10px rgba(255, 215, 0, 0.5); }
@@ -25,13 +31,31 @@ document.head.appendChild(introStyle);
 
 // [1단계: 타이틀 화면]
 const titleScreen = document.createElement("div");
-titleScreen.className = "intro-screen";
+titleScreen.className = "intro-screen title-screen";
+titleScreen.setAttribute("aria-label", "화면을 클릭하여 시작");
 titleScreen.innerHTML = `
-            <div style="position: absolute; top: 20px; right: 24px; font-size: 14px; color: #aaa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(255, 255, 255, 0.08); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: none; z-index: 5001;">v0.2.7.1022.1</div>
-            <div style="font-size: 48px; font-weight: bold; letter-spacing: 5px; cursor: pointer; text-shadow: 0 0 20px rgba(255,255,255,0.5);">Under To Under</div>
-            <div style="margin-top: 30px; font-size: 14px; color: #888; animation: pulse-noti 1.5s infinite;">화면을 클릭하여 시작하세요</div>
+            <video id="titleBackgroundVideo" class="title-video" autoplay muted loop playsinline preload="auto" poster="assets/intro/title-poster.jpg" aria-hidden="true" disablepictureinpicture>
+                <source src="assets/intro/title.mp4" type="video/mp4">
+            </video>
+            <div class="title-shade"></div>
+            <div class="title-version">v0.2.7.1102.1</div>
+            <div class="title-prompt">화면을 클릭하여 시작하세요</div>
         `;
 document.body.appendChild(titleScreen);
+
+// 자동 재생이 차단되거나 영상 파일을 읽지 못하면 배경 사진을 그대로 보여줍니다.
+const titleBackgroundVideo = document.getElementById("titleBackgroundVideo");
+if (titleBackgroundVideo) {
+    titleBackgroundVideo.addEventListener("error", () => {
+        titleBackgroundVideo.classList.add("is-unavailable");
+    });
+    const titlePlayPromise = titleBackgroundVideo.play();
+    if (titlePlayPromise && typeof titlePlayPromise.catch === "function") {
+        titlePlayPromise.catch(() => {
+            titleBackgroundVideo.classList.add("is-unavailable");
+        });
+    }
+}
 
 // [2단계: 로그인 및 닉네임 화면]
 const loginScreen = document.createElement("div");
@@ -58,7 +82,7 @@ const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen hidden-screen";
 lobbyScreen.style.backgroundColor = "#111"; // 추후 배경 이미지 삽입 가능
 lobbyScreen.innerHTML = `
-            <div style="position: absolute; top: 20px; right: 24px; font-size: 14px; color: #aaa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(255, 255, 255, 0.08); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: none; z-index: 5001;">v0.2.7.1021.11</div>
+            <div style="position: absolute; top: 20px; right: 24px; font-size: 14px; color: #aaa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(255, 255, 255, 0.08); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: none; z-index: 5001;">v0.2.7.1102.1</div>
             <div style="background: rgba(20,20,25,0.95); border: 2px solid #444; border-radius: 10px; padding: 30px; width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); display: flex; flex-direction: column; gap: 20px; text-align: center;">
                 <div id="lobbyWelcomeMsg" style="color: white; font-size: 18px; font-weight: bold; border-bottom: 1px solid #333; padding-bottom: 15px;">환영합니다, 플레이어님</div>
                 
@@ -93,6 +117,7 @@ let canSkipIntro = false;
 // [로직 1] 타이틀 -> 로그인
 titleScreen.addEventListener("click", () => {
     if (gameState !== "title") return;
+    if (titleBackgroundVideo) titleBackgroundVideo.pause();
     gameState = "login";
     titleScreen.classList.add("hidden-screen");
     loginScreen.classList.remove("hidden-screen");
