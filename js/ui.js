@@ -14,12 +14,18 @@ const introStyle = document.createElement("style");
 introStyle.innerHTML = `
             .intro-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: black; color: white; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 5000; transition: opacity 0.5s ease; user-select: none; }
             .hidden-screen { opacity: 0; pointer-events: none; }
-            .title-screen { overflow: hidden; cursor: pointer; background: #000 url("assets/intro/title-poster.jpg") center / cover no-repeat; }
+            .title-screen { overflow: hidden; cursor: pointer; touch-action: manipulation; background: #000 url("assets/intro/title-poster.jpg") center / cover no-repeat; }
             .title-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; z-index: 0; pointer-events: none; }
             .title-video.is-unavailable { display: none; }
             .title-shade { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.16) 0%, transparent 48%, rgba(0, 0, 0, 0.58) 100%); }
             .title-version { position: absolute; top: 20px; right: 24px; z-index: 2; font-size: 14px; color: #d7c6aa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(0, 0, 0, 0.42); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 220, 165, 0.28); pointer-events: none; }
-            .title-prompt { position: absolute; left: 50%; bottom: clamp(24px, 6vh, 64px); z-index: 2; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 40px); color: #f2dfbd; font-size: clamp(13px, 1.3vw, 17px); letter-spacing: 0.08em; text-align: center; text-shadow: 0 2px 8px #000, 0 0 18px rgba(255, 174, 75, 0.75); animation: pulse-noti 1.5s infinite; pointer-events: none; }
+            .title-prompt { position: absolute; left: 50%; bottom: clamp(24px, 6vh, 64px); z-index: 2; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 40px); color: #f2dfbd; font-size: clamp(13px, 1.3vw, 17px); letter-spacing: 0.08em; text-align: center; text-shadow: 0 2px 8px #000, 0 0 18px rgba(255, 174, 75, 0.75); animation: pulse-noti 1.5s infinite; transition: opacity 0.2s ease; pointer-events: none; }
+            .title-screen.title-transitioning .title-prompt { opacity: 0; }
+            .title-ripple { position: absolute; z-index: 3; border: 3px solid rgba(255, 202, 115, 0.95); border-radius: 50%; box-shadow: 0 0 24px rgba(255, 153, 45, 0.9), inset 0 0 20px rgba(255, 216, 145, 0.42); transform: translate(-50%, -50%) scale(0.025); opacity: 0; animation: title-ripple-expand 0.58s cubic-bezier(0.16, 0.72, 0.28, 1) forwards; pointer-events: none; }
+            .title-ripple::after { content: ""; position: absolute; inset: 9%; border: 2px solid rgba(255, 229, 178, 0.72); border-radius: 50%; }
+            .title-touch-glow { position: absolute; z-index: 3; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 232, 180, 0.78) 0%, rgba(255, 164, 64, 0.28) 32%, transparent 70%); transform: translate(-50%, -50%) scale(0.3); animation: title-touch-glow 0.5s ease-out forwards; pointer-events: none; }
+            @keyframes title-ripple-expand { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.025); } 16% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+            @keyframes title-touch-glow { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); } }
             .lobby-btn { background: #333; color: white; border: 2px solid #555; padding: 10px 20px; font-weight: bold; cursor: pointer; border-radius: 6px; transition: 0.2s; }
             .lobby-btn:hover { background: #555; border-color: gold; }
             .lobby-btn.selected { background: #555; border-color: gold; color: gold; box-shadow: 0 0 10px rgba(255, 215, 0, 0.5); }
@@ -38,7 +44,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.7.1102.2</div>
+            <div class="title-version">v0.2.7.1102.3</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -82,7 +88,7 @@ const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen hidden-screen";
 lobbyScreen.style.backgroundColor = "#111"; // 추후 배경 이미지 삽입 가능
 lobbyScreen.innerHTML = `
-            <div style="position: absolute; top: 20px; right: 24px; font-size: 14px; color: #aaa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(255, 255, 255, 0.08); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: none; z-index: 5001;">v0.2.7.1102.2</div>
+            <div style="position: absolute; top: 20px; right: 24px; font-size: 14px; color: #aaa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(255, 255, 255, 0.08); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: none; z-index: 5001;">v0.2.7.1102.3</div>
             <div style="background: rgba(20,20,25,0.95); border: 2px solid #444; border-radius: 10px; padding: 30px; width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); display: flex; flex-direction: column; gap: 20px; text-align: center;">
                 <div id="lobbyWelcomeMsg" style="color: white; font-size: 18px; font-weight: bold; border-bottom: 1px solid #333; padding-bottom: 15px;">환영합니다, 플레이어님</div>
                 
@@ -113,15 +119,49 @@ document.body.appendChild(lobbyScreen);
 let selectedLobbyWeapon = 'sword';
 let introAnimTimer = null;
 let canSkipIntro = false;
+let titleTransitionStarted = false;
 
 // [로직 1] 타이틀 -> 로그인
-titleScreen.addEventListener("click", () => {
-    if (gameState !== "title") return;
-    if (titleBackgroundVideo) titleBackgroundVideo.pause();
-    gameState = "login";
-    titleScreen.classList.add("hidden-screen");
-    loginScreen.classList.remove("hidden-screen");
-    setTimeout(() => { document.getElementById("loginNameInput").focus(); }, 100);
+titleScreen.addEventListener("pointerdown", (event) => {
+    if (gameState !== "title" || titleTransitionStarted) return;
+    titleTransitionStarted = true;
+    event.preventDefault();
+
+    const rect = titleScreen.getBoundingClientRect();
+    const rippleX = event.clientX - rect.left;
+    const rippleY = event.clientY - rect.top;
+    const farthestX = Math.max(rippleX, rect.width - rippleX);
+    const farthestY = Math.max(rippleY, rect.height - rippleY);
+    const rippleDiameter = Math.hypot(farthestX, farthestY) * 2;
+
+    const ripple = document.createElement("div");
+    ripple.className = "title-ripple";
+    ripple.style.left = `${rippleX}px`;
+    ripple.style.top = `${rippleY}px`;
+    ripple.style.width = `${rippleDiameter}px`;
+    ripple.style.height = `${rippleDiameter}px`;
+
+    const glow = document.createElement("div");
+    glow.className = "title-touch-glow";
+    glow.style.left = `${rippleX}px`;
+    glow.style.top = `${rippleY}px`;
+
+    titleScreen.classList.add("title-transitioning");
+    titleScreen.appendChild(glow);
+    titleScreen.appendChild(ripple);
+
+    setTimeout(() => {
+        if (titleBackgroundVideo) titleBackgroundVideo.pause();
+        gameState = "login";
+        titleScreen.classList.add("hidden-screen");
+        loginScreen.classList.remove("hidden-screen");
+        setTimeout(() => { document.getElementById("loginNameInput").focus(); }, 100);
+    }, 420);
+
+    setTimeout(() => {
+        glow.remove();
+        ripple.remove();
+    }, 900);
 });
 
 // [로직 2] 로그인 -> 인트로
