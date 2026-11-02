@@ -16,19 +16,13 @@ introStyle.innerHTML = `
             .hidden-screen { opacity: 0; pointer-events: none; }
             .title-screen { overflow: hidden; cursor: pointer; touch-action: manipulation; background: #000 url("assets/intro/title-poster.jpg") center / cover no-repeat; }
             .title-screen.title-login-background { cursor: default; pointer-events: none; }
-            .title-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; z-index: 0; transition: transform 0.7s ease; pointer-events: none; }
-            .title-screen.title-login-background .title-video { transform: scale(1.035); }
+            .title-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; z-index: 0; pointer-events: none; }
             .title-video.is-unavailable { display: none; }
-            .title-distortion-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; display: none; pointer-events: none; }
             .title-shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.16) 0%, transparent 48%, rgba(0, 0, 0, 0.58) 100%); }
             .title-version { position: absolute; top: 20px; right: 24px; z-index: 3; font-size: 14px; color: #d7c6aa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(0, 0, 0, 0.42); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 220, 165, 0.28); transition: opacity 0.35s ease; pointer-events: none; }
             .title-prompt { position: absolute; left: 50%; bottom: clamp(24px, 6vh, 64px); z-index: 3; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 40px); color: #f2dfbd; font-size: clamp(13px, 1.3vw, 17px); letter-spacing: 0.08em; text-align: center; text-shadow: 0 2px 8px #000, 0 0 18px rgba(255, 174, 75, 0.75); animation: pulse-noti 1.5s infinite; transition: opacity 0.2s ease; pointer-events: none; }
             .title-screen.title-transitioning .title-prompt { animation: none; opacity: 0; }
             .title-screen.title-login-background .title-version { opacity: 0; }
-            .title-touch-glow { position: absolute; z-index: 4; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 232, 180, 0.68) 0%, rgba(255, 164, 64, 0.22) 32%, transparent 70%); transform: translate(-50%, -50%) scale(0.3); animation: title-touch-glow 0.9s ease-out forwards; pointer-events: none; }
-            @keyframes title-touch-glow { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); } }
-            .title-screen.title-fallback-distortion .title-video { animation: title-fallback-distortion 1.2s ease-out; }
-            @keyframes title-fallback-distortion { 0%, 100% { transform: scale(1); } 28% { transform: scale(1.018) translate(0.35%, -0.2%); } 52% { transform: scale(0.997) translate(-0.3%, 0.2%); } 74% { transform: scale(1.008) translate(0.15%, 0); } }
             .login-screen { background: rgba(3, 4, 7, 0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: opacity 0.65s ease; }
             .lobby-btn { background: #333; color: white; border: 2px solid #555; padding: 10px 20px; font-weight: bold; cursor: pointer; border-radius: 6px; transition: 0.2s; }
             .lobby-btn:hover { background: #555; border-color: gold; }
@@ -50,7 +44,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.7.1102.7</div>
+            <div class="title-version">v0.2.7.1103.1</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -68,20 +62,6 @@ if (titleBackgroundVideo) {
         });
     }
 }
-
-function startTitleFallbackDistortion() {
-    titleScreen.classList.add("title-fallback-distortion");
-    setTimeout(() => titleScreen.classList.remove("title-fallback-distortion"), 1200);
-}
-
-const titleRippleEffect = typeof window.createTitleRippleEffect === "function"
-    ? window.createTitleRippleEffect({
-        container: titleScreen,
-        video: titleBackgroundVideo,
-        fallbackSrc: "assets/intro/title-poster.jpg",
-        onUnavailable: startTitleFallbackDistortion
-    })
-    : null;
 
 // [2단계: 로그인 및 닉네임 화면]
 const loginScreen = document.createElement("div");
@@ -107,7 +87,7 @@ document.body.appendChild(animScreen);
 const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div class="lobby-version">v0.2.7.1102.7</div>
+            <div class="lobby-version">v0.2.7.1103.1</div>
             <div class="lobby-shell">
                 <header class="lobby-heading">
                     <h2>출정 준비</h2>
@@ -181,36 +161,14 @@ titleScreen.addEventListener("pointerdown", (event) => {
     titleTransitionStarted = true;
     event.preventDefault();
 
-    const rect = titleScreen.getBoundingClientRect();
-    const rippleX = event.clientX - rect.left;
-    const rippleY = event.clientY - rect.top;
-    const glow = document.createElement("div");
-    glow.className = "title-touch-glow";
-    glow.style.left = `${rippleX}px`;
-    glow.style.top = `${rippleY}px`;
-
-    const distortionStarted = titleRippleEffect
-        ? titleRippleEffect.play(event.clientX, event.clientY, 1200)
-        : false;
-    if (!distortionStarted) {
-        startTitleFallbackDistortion();
-    }
-
-    titleScreen.classList.add("title-transitioning");
-    titleScreen.appendChild(glow);
-
+    // 입력 순간의 영상 구도를 고정하고 어두운 흐림 막만 부드럽게 표시합니다.
+    if (titleBackgroundVideo) titleBackgroundVideo.pause();
+    gameState = "login";
+    titleScreen.classList.add("title-transitioning", "title-login-background");
+    loginScreen.classList.remove("hidden-screen");
     setTimeout(() => {
-        if (titleRippleEffect) titleRippleEffect.stop();
-        if (titleBackgroundVideo) titleBackgroundVideo.pause();
-        gameState = "login";
-        titleScreen.classList.add("title-login-background");
-        loginScreen.classList.remove("hidden-screen");
-        setTimeout(() => { document.getElementById("loginNameInput").focus(); }, 100);
-    }, 1200);
-
-    setTimeout(() => {
-        glow.remove();
-    }, 1600);
+        if (gameState === "login") document.getElementById("loginNameInput").focus();
+    }, 100);
 });
 
 // [로직 2] 로그인 -> 인트로

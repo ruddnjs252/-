@@ -7,6 +7,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { checkLobby } from './lobby-checks.mjs';
+import { checkTitleTransition } from './title-transition-checks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'utu-title-check-'));
@@ -16,6 +17,7 @@ const blockAutoplay = process.argv.includes('--block-autoplay');
 const musicOnly = process.argv.includes('--music-only');
 const musicIntegration = process.argv.includes('--music-integration');
 const lobbyOnly = process.argv.includes('--lobby');
+const titleOnly = process.argv.includes('--title-transition');
 const server = http.createServer((request, response) => {
     const requested = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     if (musicOnly && requested === '/index.html') {
@@ -78,8 +80,17 @@ try {
     ], { windowsHide: true, stdio: 'ignore' });
     browser.on('error', error => { console.error(error.message); process.exit(1); });
     const portFile = path.join(temporary, 'DevToolsActivePort');
-    for (let i = 0; i < 60 && !fs.existsSync(portFile); i++) await delay(100);
-    const port = fs.readFileSync(portFile, 'utf8').split('\n')[0].trim();
+    let port;
+    for (let i = 0; i < 60; i++) {
+        try {
+            const value = fs.readFileSync(portFile, 'utf8').split('\n')[0].trim();
+            if (/^\d+$/.test(value)) { port = value; break; }
+        } catch (error) {
+            if (!['ENOENT', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+        }
+        await delay(100);
+    }
+    if (!port) throw new Error('Chrome 검사 포트가 준비되지 않았습니다.');
     const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then(result => result.json());
     socket = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
@@ -125,26 +136,14 @@ try {
     await send('Runtime.enable');
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
-        window.__titleProbe = { frames: 0, errors: [], nonBlack: false };
+        window.__titleWebglCalls = 0;
         const originalContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+            if (/^webgl/.test(type)) __titleWebglCalls++;
             if ((location.search.includes('fallback') || ${musicIntegration} || ${lobbyOnly}) && /^webgl/.test(type)) return null;
             return originalContext.call(this, type, ...args);
         };
-        const originalDraw = WebGLRenderingContext.prototype.drawArrays;
-        WebGLRenderingContext.prototype.drawArrays = function(...args) {
-            originalDraw.apply(this, args);
-            if (!this.canvas.classList.contains('title-distortion-canvas')) return;
-            __titleProbe.frames++;
-            const error = this.getError();
-            if (error) __titleProbe.errors.push(error);
-            if (__titleProbe.frames === 1) {
-                const pixel = new Uint8Array(4);
-                this.readPixels(this.canvas.width >> 1, this.canvas.height >> 1, 1, 1, this.RGBA, this.UNSIGNED_BYTE, pixel);
-                __titleProbe.nonBlack = pixel[0] + pixel[1] + pixel[2] > 0;
-            }
-        };
-        if (${lobbyOnly}) {
+        if (${lobbyOnly} || ${titleOnly}) {
             const originalPlay = HTMLMediaElement.prototype.play;
             HTMLMediaElement.prototype.play = function() {
                 if (this instanceof HTMLAudioElement) return Promise.reject(new DOMException('검사 중 음악 출력 생략', 'NotAllowedError'));
@@ -166,6 +165,18 @@ try {
         const result = await checkLobby({ send, evaluate, until, capture: process.argv.includes('--screenshot') ? capture : null, entryOnly: process.argv.includes('--lobby-entry'), getExceptions: () => exceptions });
         assert.deepEqual(exceptions, [], '브라우저에서 처리되지 않은 오류가 발생했습니다.');
         console.log(JSON.stringify({ result: '로비 검사 통과', ...result, screenshots }));
+    } else if (titleOnly) {
+        const screenshots = [];
+        const capture = async name => {
+            const result = await send('Page.captureScreenshot', { format: 'png' });
+            const target = path.join(temporary, name + '.png');
+            fs.writeFileSync(target, Buffer.from(result.data, 'base64'));
+            screenshots.push(target);
+        };
+        const inputs = await checkTitleTransition({ send, evaluate, until, navigate, url, capture: process.argv.includes('--screenshot') ? capture : null });
+        assert.equal(await evaluate('__titleWebglCalls'), 0, '타이틀에서 WebGL 컨텍스트를 생성했습니다.');
+        assert.deepEqual(exceptions, [], '브라우저에서 처리되지 않은 오류가 발생했습니다.');
+        console.log(JSON.stringify({ result: '고정 타이틀 전환 검사 통과', inputs, screenshots }));
     } else {
     const audioState = () => evaluate(`({state: introMusicButton.dataset.state, paused: document.getElementById('introBackgroundMusic').paused, src: document.getElementById('introBackgroundMusic').currentSrc, volume: document.getElementById('introBackgroundMusic').volume})`);
     const clickMusicButton = async () => {
@@ -205,41 +216,23 @@ try {
         await until(`!document.getElementById('introBackgroundMusic')`);
         console.log(JSON.stringify({result:'음악 전용 검사 통과',autoplay:blockAutoplay?'차단 후 입력 재생':'입력 없이 자동 재생'}));
     } else {
-    assert.equal(await evaluate('titleRippleEffect.isAvailable()'), !musicIntegration, '검사 환경의 WebGL 상태가 다릅니다.');
-    assert.equal(await evaluate('__titleProbe.frames'), 0, '입력 전에는 렌더링하지 않아야 합니다.');
-
-    let rendering = null;
+    assert.equal(await evaluate('__titleWebglCalls'), 0, '타이틀은 WebGL을 생성하지 않아야 합니다.');
     let screenshotPath = null;
-    if (!musicIntegration) {
-    // 검수용으로만 재생 시간을 늘려 굴절 중간 프레임을 확보합니다.
-    await evaluate('titleRippleEffect.play(280, 260, 7000)');
-    await until('__titleProbe.frames >= 3');
-    await delay(450);
-    if (process.argv.includes('--screenshot')) {
-        const screenshot = await send('Page.captureScreenshot', { format: 'png' });
-        screenshotPath = path.join(temporary, 'distortion.png');
-        fs.writeFileSync(screenshotPath, Buffer.from(screenshot.data, 'base64'));
-    }
-    rendering = await evaluate('({...__titleProbe})');
-    assert.equal(rendering.nonBlack, true, '영상 텍스처가 검게 렌더링됐습니다.');
-    assert.deepEqual(rendering.errors, [], 'WebGL 오류 발생');
-    await evaluate('titleRippleEffect.stop()');
-    }
     await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 280, y: 260 }] });
     await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await until(`gameState === 'login'`);
-    const login = await evaluate(`({ paused: titleBackgroundVideo.paused, background: titleScreen.classList.contains('title-login-background'), blur: getComputedStyle(loginScreen).backdropFilter, active: titleRippleEffect.canvas.dataset.active })`);
-    assert.deepEqual(login, { paused: true, background: true, blur: 'blur(8px)', active: 'false' });
+    const login = await evaluate(`({ paused: titleBackgroundVideo.paused, background: titleScreen.classList.contains('title-login-background'), blur: getComputedStyle(loginScreen).backdropFilter, transform: getComputedStyle(titleBackgroundVideo).transform })`);
+    assert.deepEqual(login, { paused: true, background: true, blur: 'blur(8px)', transform: 'none' });
     assert.equal((await audioState()).state, 'playing', '로그인 화면에서도 음악이 이어져야 합니다.');
 
-    console.log(musicIntegration ? '터치·로그인 음악 유지 통과' : 'WebGL·터치·로그인 음악 유지 통과');
+    console.log('터치·구도 고정·로그인 음악 유지 통과');
     if (process.argv.includes('--check-fallback')) {
     await navigate(url + '?fallback');
-    await until(`typeof titleRippleEffect !== 'undefined' && document.getElementById('titleBackgroundVideo').readyState >= 2`);
-    assert.equal(await evaluate('titleRippleEffect.isAvailable()'), false);
+    await until(`typeof introMusic !== 'undefined' && document.getElementById('titleBackgroundVideo').readyState >= 2`);
+    assert.equal(await evaluate('typeof window.createTitleRippleEffect'), 'undefined');
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 200, y: 200, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 200, y: 200, button: 'left', clickCount: 1 });
-    assert.equal(await evaluate(`titleScreen.classList.contains('title-fallback-distortion')`), true);
+    assert.equal(await evaluate(`titleScreen.classList.contains('title-fallback-distortion')`), false);
     await until(`gameState === 'login'`);
     await until(`introMusicButton.dataset.state === 'playing'`);
     }
@@ -254,7 +247,7 @@ try {
     await until(`!document.getElementById('introBackgroundMusic')`);
     assert.equal(await evaluate('gameState'), 'playing');
     assert.deepEqual(exceptions, [], '브라우저에서 처리되지 않은 오류가 발생했습니다.');
-    console.log(JSON.stringify({ result: '검사 통과', autoplay: blockAutoplay ? '차단 후 입력 재생' : '입력 없이 자동 재생', music: '로그인/로비 유지·게임 입장 음량 감소 통과', rendering, login, fallback: process.argv.includes('--check-fallback') ? '검사 통과' : '이번 검사 생략', screenshotPath }));
+    console.log(JSON.stringify({ result: '검사 통과', autoplay: blockAutoplay ? '차단 후 입력 재생' : '입력 없이 자동 재생', music: '로그인/로비 유지·게임 입장 음량 감소 통과', login, fallback: process.argv.includes('--check-fallback') ? '검사 통과' : '이번 검사 생략', screenshotPath }));
     }
     }
     socket.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
