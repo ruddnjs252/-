@@ -50,7 +50,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.7.1102.6</div>
+            <div class="title-version">v0.2.7.1102.7</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -103,34 +103,34 @@ animScreen.innerHTML = `
         `;
 document.body.appendChild(animScreen);
 
-// [4단계: 임시 로비 화면]
+// [4단계: 모드 선택과 출정 준비 로비]
 const lobbyScreen = document.createElement("div");
-lobbyScreen.className = "intro-screen hidden-screen";
-lobbyScreen.style.backgroundColor = "#111"; // 추후 배경 이미지 삽입 가능
+lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div style="position: absolute; top: 20px; right: 24px; font-size: 14px; color: #aaa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(255, 255, 255, 0.08); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: none; z-index: 5001;">v0.2.7.1102.6</div>
-            <div style="background: rgba(20,20,25,0.95); border: 2px solid #444; border-radius: 10px; padding: 30px; width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); display: flex; flex-direction: column; gap: 20px; text-align: center;">
-                <div id="lobbyWelcomeMsg" style="color: white; font-size: 18px; font-weight: bold; border-bottom: 1px solid #333; padding-bottom: 15px;">환영합니다, 플레이어님</div>
-                
-                <div style="text-align: left;">
-                    <div style="color: gold; font-size: 13px; font-weight: bold; margin-bottom: 10px;">모드 선택</div>
-                    <div style="display: flex; gap: 10px;">
-                        <button class="lobby-btn selected" style="flex: 1;">🌐 멀티플레이</button>
-                        <button class="lobby-btn" style="flex: 1;" disabled title="추후 업데이트 예정">📖 스토리 모드</button>
+            <div class="lobby-version">v0.2.7.1102.7</div>
+            <div class="lobby-shell">
+                <header class="lobby-heading">
+                    <h2>출정 준비</h2>
+                    <p id="lobbyWelcomeMsg">환영합니다, 플레이어님</p>
+                </header>
+                <nav class="lobby-layout" aria-label="로비 메뉴">
+                    <div class="lobby-modes">
+                        <button type="button" id="lobbyOnlineButton" class="lobby-mode lobby-mode-online" onclick="enterWorld()">
+                            <span class="lobby-mode-label"><strong>온라인</strong><small>던전 입장</small></span>
+                        </button>
+                        <button type="button" class="lobby-mode lobby-mode-story" disabled>
+                            <span class="lobby-mode-label"><strong>스토리</strong><small>준비 중</small></span>
+                        </button>
                     </div>
-                </div>
-
-                <div style="text-align: left;">
-                    <div style="color: gold; font-size: 13px; font-weight: bold; margin-bottom: 10px;">시작 무기 선택 (직업 결정)</div>
-                    <div style="display: flex; gap: 8px; justify-content: space-between;">
-                        <button id="wpn_sword" class="lobby-btn selected" style="flex: 1; padding: 10px 4px; font-size: 11px;" onclick="selectLobbyWeapon('sword')">⚔️ 기본 검<br><span style="font-size:9px; color:#aaa;">밸런스형</span></button>
-                        <button id="wpn_axe" class="lobby-btn" style="flex: 1; padding: 10px 4px; font-size: 11px;" onclick="selectLobbyWeapon('axe')">🪓 ㄱ자 도끼<br><span style="font-size:9px; color:#aaa;">힘 특화</span></button>
-                        <button id="wpn_wand" class="lobby-btn" style="flex: 1; padding: 10px 4px; font-size: 11px;" onclick="selectLobbyWeapon('wand')">🪄 지팡이<br><span style="font-size:9px; color:#aaa;">마나 특화</span></button>
-                        <button id="wpn_bow" class="lobby-btn" style="flex: 1; padding: 10px 4px; font-size: 11px;" onclick="selectLobbyWeapon('bow')">🏹 활<br><span style="font-size:9px; color:#aaa;">원거리</span></button>
+                    <button type="button" class="lobby-menu lobby-map" disabled><strong>맵 제작</strong><small>준비 중</small></button>
+                    <div class="lobby-submenu">
+                        <button type="button" id="lobbyStorageButton" class="lobby-menu" onclick="openStorage()"><strong>창고</strong><small>장비와 소지품 준비</small></button>
+                        <button type="button" class="lobby-menu" disabled><strong>연습장</strong><small>준비 중</small></button>
+                        <button type="button" class="lobby-menu" disabled><strong>설정</strong><small>준비 중</small></button>
+                        <button type="button" class="lobby-menu" disabled><strong>컬렉션</strong><small>준비 중</small></button>
                     </div>
-                </div>
-
-                <button class="lobby-btn" style="margin-top: 15px; background: #225522; border-color: #44aa44; font-size: 18px; padding: 15px;" onclick="enterWorld()">월드 입장</button>
+                </nav>
+                <p class="lobby-instructions">창고에서 장비를 준비한 뒤 온라인을 선택하세요.</p>
             </div>
         `;
 document.body.appendChild(lobbyScreen);
@@ -171,7 +171,6 @@ document.addEventListener("pointerup", resumeIntroMusicAfterGesture, true);
 document.addEventListener("click", resumeIntroMusicAfterGesture, true);
 
 // --- 파이프라인 제어 로직 ---
-let selectedLobbyWeapon = 'sword';
 let introAnimTimer = null;
 let canSkipIntro = false;
 let titleTransitionStarted = false;
@@ -269,33 +268,16 @@ function skipIntroToLobby() {
     lobbyScreen.classList.remove("hidden-screen");
 }
 
-// [로직 4] 무기 선택(직업) 라디오 버튼 스위칭
-window.selectLobbyWeapon = function (type) {
-    selectedLobbyWeapon = type;
-    const btnSword = document.getElementById("wpn_sword");
-    const btnAxe = document.getElementById("wpn_axe");
-    const btnWand = document.getElementById("wpn_wand");
-    const btnBow = document.getElementById("wpn_bow");
-    if (btnSword) btnSword.classList.remove("selected");
-    if (btnAxe) btnAxe.classList.remove("selected");
-    if (btnWand) btnWand.classList.remove("selected");
-    if (btnBow) btnBow.classList.remove("selected");
-    const targetBtn = document.getElementById("wpn_" + type);
-    if (targetBtn) targetBtn.classList.add("selected");
-};
-
-// [로직 5] 로비 -> 게임 월드 진짜 입장!
+// [로직 4] 창고에서 준비한 장비 그대로 던전에 입장합니다.
 window.enterWorld = function () {
-    // [버그 수정 1] 오류를 뿜던 지팡이 주입 로직을 DB가 만들어진 이후인 이곳으로 이동시켰습니다!
-    if (!ITEM_DB["wand_basic"]) {
-        ITEM_DB["wand_basic"] = {
-            name: "초보자 지팡이", type: "equip", equipSlot: "mainWeapon", color: "#8B4513",
-            shape: [[1], [1], [1]], stats: { str: 0, mana: 8 }, maxSockets: 2,
-            desc: "마력을 집중하기 좋은 튼튼한 나무 지팡이."
-        };
-    }
+    if (gameState !== "lobby" || storageOpenedFromLobby) return;
+    keys = {};
+    updatePlayerTotalStats();
+    player.currentHp = player.maxHp;
+    player.currentMana = player.maxMana;
+    player.currentStamina = player.maxStamina;
+    enterDungeon();
 
-    gameState = "playing";
     introMusic.fadeOutAndStop(1000);
     introMusicButton.remove();
     document.removeEventListener("pointerup", resumeIntroMusicAfterGesture, true);
@@ -307,56 +289,7 @@ window.enterWorld = function () {
         titleScreen.remove(); loginScreen.remove(); animScreen.remove(); lobbyScreen.remove();
     }, 500);
 
-    // 초기 장비 셋업 (가방을 거치지 않고 내 손에 즉시 장착)
-    player.equipment.mainWeapon = null;
-
-    // [버그 수정 2] 최신 ITEM_DB의 영문 ID 규격으로 올바르게 매칭
-    let startWeaponId = "sword_basic"; // 기본 검
-    if (selectedLobbyWeapon === "axe") startWeaponId = "axe_battle"; // ㄱ자 도끼
-    if (selectedLobbyWeapon === "wand") startWeaponId = "wand_basic"; // 지팡이
-    if (selectedLobbyWeapon === "bow") {
-        startWeaponId = "bow_basic"; // 활
-        // 활 선택 시 기본 소지품으로 화살 64개 묶음 1개 지급
-        if (typeof myInventoryItems !== "undefined") {
-            myInventoryItems.push({
-                id: "start_arrow_1",
-                baseId: "arrow",
-                count: 64,
-                container: "main",
-                gridX: 0,
-                gridY: 0,
-                rot: 0
-            });
-        }
-        // 활 선택 시 속공(rapid_shot) 스킬 해금 및 퀵슬롯 2번에 배치
-        if (player.unlockedSkills && !player.unlockedSkills.includes("rapid_shot")) {
-            player.unlockedSkills.push("rapid_shot");
-        }
-        if (typeof MOCK_SKILLS !== "undefined" && MOCK_SKILLS.rapid_shot && player.quickSlots) {
-            player.quickSlots[1] = MOCK_SKILLS.rapid_shot;
-        }
-    }
-
-    let startWpn = {
-        id: "start_wpn_1",
-        baseId: startWeaponId,
-        gridX: -1, gridY: -1, rot: 0,
-        sockets: Array(ITEM_DB[startWeaponId].maxSockets || 0).fill(null)
-    };
-
-    // 무기 쥐어주기 (이것이 곧 스탯이자 직업!)
-    player.equipment.mainWeapon = startWpn;
-
-    // [사용자 요청: 모든 아이템은 창고로 이동, 가방에는 겹치는 포션 추가하지 않음]
-
-    // UI 및 스탯 최종 갱신
-    updatePlayerTotalStats();
     if (typeof updateQuickSlotUI === "function") updateQuickSlotUI();
-
-    // 장비가 올려준 스탯(최대 체력/마나 등)에 맞게 현재 풀피로 꽉 채워줌
-    player.currentHp = player.maxHp;
-    player.currentMana = player.maxMana;
-    player.currentStamina = player.maxStamina;
 
     renderEquipSlotsUI();
 
@@ -446,8 +379,13 @@ function toggleRightPanelView() {
 
 // [인챈트 팝업 및 처리 로직은 js/inventory.js로 분리되었습니다.]
 function closeUI() {
-    gameState = "playing";
-    document.getElementById("inventoryUI").style.display = "none";
+    if (typeof dragItemState !== "undefined" && dragItemState.active) return;
+    const returnToLobbyScreen = storageOpenedFromLobby;
+    storageOpenedFromLobby = false;
+    gameState = returnToLobbyScreen ? "lobby" : "playing";
+    const inventoryUI = document.getElementById("inventoryUI");
+    inventoryUI.style.display = "none";
+    inventoryUI.classList.remove("lobby-storage");
 
     let sp = document.getElementById("storagePanel");
     if (sp) sp.style.display = "none";
@@ -456,8 +394,12 @@ function closeUI() {
 
     if (currentRightView === 'enchant') toggleRightPanelView();
     const vpad = document.getElementById("vpad-container");
-    if (vpad) vpad.style.display = "block";
+    if (vpad) vpad.style.display = returnToLobbyScreen ? "none" : "block";
     updateNotiBadges();
+    if (returnToLobbyScreen) {
+        keys = {};
+        document.getElementById("lobbyStorageButton").focus();
+    }
 }
 
 // [인벤토리 외부 배경 클릭/터치 시 닫기 핸들러]
@@ -513,7 +455,9 @@ function autoScaleInventory() {
     const scaleX = (window.innerWidth * 0.9) / baseW;
     const scaleY = (window.innerHeight * 0.9) / baseH;
     let scale = Math.min(scaleX, scaleY);
-    scale = Math.max(0.5, Math.min(scale, 1.8));
+    scale = storageOpenedFromLobby
+        ? Math.max(0.25, Math.min(scale, 1.8))
+        : Math.max(0.5, Math.min(scale, 1.8));
 
     container.style.transform = `scale(${scale})`;
 }

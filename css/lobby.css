@@ -1,0 +1,62 @@
+/* 로비 스케치: 대각선 모드 선택, 보조 메뉴 네 칸, 오른쪽 맵 제작. */
+.lobby-screen {
+    box-sizing: border-box;
+    padding: 72px 24px 84px;
+    overflow: auto;
+}
+.intro-screen.lobby-screen { background: radial-gradient(ellipse at 35% 5%, #302b25 0, #18191b 50%, #0e1012 100%); }
+
+.lobby-shell { width: min(1040px, 100%); flex-shrink: 0; }
+.lobby-heading { margin-bottom: 26px; }
+.lobby-heading h2 { margin: 0 0 10px; color: #e2d5be; font-size: clamp(22px, 3vw, 34px); letter-spacing: 0.12em; }
+.lobby-heading p { margin: 0; color: #aaa69d; font-size: 14px; }
+.lobby-version { position: absolute; top: 22px; right: 24px; color: #99968e; font: 12px Consolas, monospace; }
+.lobby-layout { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 22px; }
+.lobby-modes { position: relative; height: clamp(170px, 28vh, 270px); background: #80796a; }
+.lobby-mode { position: absolute; inset: 0; padding: 0; border: 0; color: #e9dfcd; font: inherit; }
+.lobby-mode-online { background: linear-gradient(125deg, #42423b, #242c2d); clip-path: polygon(0 0, 61% 0, 34% 100%, 0 100%); cursor: pointer; }
+.lobby-mode-online:hover, .lobby-mode-online:focus-visible { background: linear-gradient(125deg, #69604a, #343f3d); }
+.lobby-mode-story { background: linear-gradient(125deg, #272b2d, #353536); clip-path: polygon(63% 0, 100% 0, 100% 100%, 36% 100%); }
+.lobby-mode-label { position: absolute; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 14px; white-space: nowrap; }
+.lobby-mode-online .lobby-mode-label { left: 24%; }
+.lobby-mode-story .lobby-mode-label { left: 76%; }
+.lobby-mode-label strong { font-size: clamp(28px, 4.2vw, 54px); font-weight: 600; letter-spacing: 0.06em; }
+.lobby-mode-label small { font-size: 13px; color: #c4b99f; }
+.lobby-mode:disabled { color: #9a9893; }
+.lobby-mode:disabled small { color: #8b8881; }
+.lobby-map { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.lobby-map strong { writing-mode: vertical-rl; text-orientation: upright; font-size: 24px; letter-spacing: 0.16em; }
+.lobby-submenu { grid-column: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.lobby-menu { min-height: 78px; border: 1px solid #5a574e; background: linear-gradient(120deg, #323536, #292c2e); color: #e6decd; font: inherit; cursor: pointer; }
+.lobby-menu strong { font-size: clamp(22px, 2.5vw, 32px); font-weight: 500; }
+.lobby-menu small { display: block; margin-top: 8px; font-size: 12px; color: #a39c8e; }
+.lobby-menu:not(:disabled):hover, .lobby-menu:not(:disabled):focus-visible { border-color: #c6ac75; background: #42443f; }
+.lobby-menu:disabled { cursor: default; color: #8b8e8d; border-color: #3f4242; background: #26292b; }
+.lobby-map small { margin: 0; font-size: 10px; white-space: nowrap; }
+.lobby-instructions { margin: 22px 0 0; color: #a6a297; font-size: 13px; line-height: 1.6; }
+
+/* 로비 창고는 기존 게임 UI보다 위에 표시하며, 복귀 버튼은 배율의 영향을 받지 않습니다. */
+#inventoryUI.lobby-storage { position: fixed; z-index: 7000; background: rgba(5, 7, 9, 0.9); }
+.lobby-storage-return { display: none; }
+.lobby-storage .lobby-storage-return { display: block; position: absolute; top: 16px; right: 20px; z-index: 2; padding: 10px 18px; border: 1px solid #b3a17e; border-radius: 4px; background: #282a29; color: #f0e3c8; cursor: pointer; font: inherit; font-size: 14px; }
+
+@media (max-width: 600px) {
+    .lobby-screen { padding: 64px 16px 76px; }
+    .lobby-layout { grid-template-columns: minmax(0, 1fr) 52px; gap: 12px; }
+    .lobby-heading { margin-bottom: 20px; }
+    .lobby-heading p, .lobby-instructions { font-size: 12px; }
+    .lobby-modes { height: 160px; }
+    .lobby-mode-label { gap: 10px; }
+    .lobby-mode-label strong { font-size: 25px; }
+    .lobby-mode-label small { font-size: 11px; }
+    .lobby-map strong { font-size: 20px; }
+    .lobby-submenu { gap: 10px; }
+    .lobby-menu { min-height: 70px; }
+}
+
+@media (max-height: 600px) {
+    .lobby-screen { justify-content: flex-start; padding-top: 48px; }
+    .lobby-heading { margin-bottom: 16px; }
+    .lobby-modes { height: 150px; }
+    .lobby-menu { min-height: 60px; }
+}

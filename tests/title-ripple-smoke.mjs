@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { checkLobby } from './lobby-checks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'utu-title-check-'));
@@ -14,6 +15,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const blockAutoplay = process.argv.includes('--block-autoplay');
 const musicOnly = process.argv.includes('--music-only');
 const musicIntegration = process.argv.includes('--music-integration');
+const lobbyOnly = process.argv.includes('--lobby');
 const server = http.createServer((request, response) => {
     const requested = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     if (musicOnly && requested === '/index.html') {
@@ -63,7 +65,7 @@ const deadline = setTimeout(() => {
     console.error('브라우저 검사 시간 초과');
     browser?.kill();
     process.exit(1);
-}, 90000);
+}, lobbyOnly ? 180000 : 90000);
 
 try {
     browser = spawn(chromePath, [
@@ -93,7 +95,7 @@ try {
     };
     const send = (method, params = {}) => new Promise((resolve, reject) => {
         const requestId = ++id;
-        const timer = setTimeout(() => { pending.delete(requestId); reject(new Error(`검사 응답 시간 초과: ${method}`)); }, 20000);
+        const timer = setTimeout(() => { pending.delete(requestId); reject(new Error(`검사 응답 시간 초과: ${method} ${(params.expression || '').slice(0, 120)}`)); }, 20000);
         pending.set(requestId, { resolve, reject, timer });
         socket.send(JSON.stringify({ id: requestId, method, params }));
     });
@@ -126,7 +128,7 @@ try {
         window.__titleProbe = { frames: 0, errors: [], nonBlack: false };
         const originalContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function(type, ...args) {
-            if ((location.search.includes('fallback') || ${musicIntegration}) && /^webgl/.test(type)) return null;
+            if ((location.search.includes('fallback') || ${musicIntegration} || ${lobbyOnly}) && /^webgl/.test(type)) return null;
             return originalContext.call(this, type, ...args);
         };
         const originalDraw = WebGLRenderingContext.prototype.drawArrays;
@@ -142,10 +144,29 @@ try {
                 __titleProbe.nonBlack = pixel[0] + pixel[1] + pixel[2] > 0;
             }
         };
+        if (${lobbyOnly}) {
+            const originalPlay = HTMLMediaElement.prototype.play;
+            HTMLMediaElement.prototype.play = function() {
+                if (this instanceof HTMLAudioElement) return Promise.reject(new DOMException('검사 중 음악 출력 생략', 'NotAllowedError'));
+                return originalPlay.call(this);
+            };
+        }
     ` });
     console.log('실제 타이틀 페이지 로딩');
     await navigate(url);
     await until(`typeof introMusic !== 'undefined' && document.getElementById('titleBackgroundVideo').readyState >= 2`);
+    if (lobbyOnly) {
+        const screenshots = [];
+        const capture = async name => {
+            const result = await send('Page.captureScreenshot', { format: 'png' });
+            const target = path.join(temporary, name + '.png');
+            fs.writeFileSync(target, Buffer.from(result.data, 'base64'));
+            screenshots.push(target);
+        };
+        const result = await checkLobby({ send, evaluate, until, capture: process.argv.includes('--screenshot') ? capture : null, entryOnly: process.argv.includes('--lobby-entry'), getExceptions: () => exceptions });
+        assert.deepEqual(exceptions, [], '브라우저에서 처리되지 않은 오류가 발생했습니다.');
+        console.log(JSON.stringify({ result: '로비 검사 통과', ...result, screenshots }));
+    } else {
     const audioState = () => evaluate(`({state: introMusicButton.dataset.state, paused: document.getElementById('introBackgroundMusic').paused, src: document.getElementById('introBackgroundMusic').currentSrc, volume: document.getElementById('introBackgroundMusic').volume})`);
     const clickMusicButton = async () => {
         const point = await evaluate(`(() => { const rect = introMusicButton.getBoundingClientRect(); return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2}; })()`);
@@ -234,6 +255,7 @@ try {
     assert.equal(await evaluate('gameState'), 'playing');
     assert.deepEqual(exceptions, [], '브라우저에서 처리되지 않은 오류가 발생했습니다.');
     console.log(JSON.stringify({ result: '검사 통과', autoplay: blockAutoplay ? '차단 후 입력 재생' : '입력 없이 자동 재생', music: '로그인/로비 유지·게임 입장 음량 감소 통과', rendering, login, fallback: process.argv.includes('--check-fallback') ? '검사 통과' : '이번 검사 생략', screenshotPath }));
+    }
     }
     socket.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
 } finally {

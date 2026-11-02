@@ -22,6 +22,7 @@ resizeCanvas();
 // [MOD-010-2: 게임 상태 및 플레이어 데이터 객체]
 let gameState = "playing"; 
 let currentMap = "guild";  
+let storageOpenedFromLobby = false; // 로비에서 장비를 준비하는 동안 게임 진행을 멈춥니다.
 
 // 플레이어 캐릭터 4방향 스프라이트 에셋
 const playerSprites = {

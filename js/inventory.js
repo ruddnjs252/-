@@ -620,6 +620,7 @@ function showTooltip(e, itemObj) {
             if (personalStorage.length === 0) {
                 personalStorage.push(
                     { id: "item_sword_1", baseId: "sword_basic", container: "storage", gridX: 0, gridY: 0, rot: 0 }, // 1x3
+                    { id: "item_wand_1", baseId: "wand_basic", container: "storage", gridX: 4, gridY: 0, rot: 0 }, // 기존 시작 무기 선택을 창고로 옮깁니다.
                     { id: "item_armor_1", baseId: "armor_iron",  container: "storage", gridX: 2, gridY: 0, rot: 0 }, // 2x3
                     { id: "item_pot_1",   baseId: "potion_hp",   container: "storage", gridX: 5, gridY: 0, rot: 0 }, // 1x1
                     { id: "item_pot_2",   baseId: "potion_hp",   container: "storage", gridX: 6, gridY: 0, rot: 0 }, // 1x1
@@ -2195,7 +2196,7 @@ function showTooltip(e, itemObj) {
                                    (stoRect && dragItemState.lastClientX >= stoRect.left && dragItemState.lastClientX <= stoRect.right &&
                                               dragItemState.lastClientY >= stoRect.top && dragItemState.lastClientY <= stoRect.bottom);
 
-                if (!isInsideUI) {
+                if (!isInsideUI && !storageOpenedFromLobby) {
                     // [바닥에 버리기]
                     const dropDist = 35;
                     const dropAngle = Math.random() * Math.PI * 2;
@@ -2436,8 +2437,11 @@ function showTooltip(e, itemObj) {
 
 // [개인 창고 오픈 인터페이스]
         function openStorage() {
+            if (gameState !== "storage") storageOpenedFromLobby = gameState === "lobby";
             gameState = "storage";
-            document.getElementById("inventoryUI").style.display = "flex";
+            const inventoryUI = document.getElementById("inventoryUI");
+            inventoryUI.classList.toggle("lobby-storage", storageOpenedFromLobby);
+            inventoryUI.style.display = "flex";
             
             // 개인 창고 패널 화면에 노출
             const sp = document.getElementById("storagePanel");
