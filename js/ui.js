@@ -36,6 +36,8 @@ introStyle.innerHTML = `
             .lobby-btn:disabled { opacity: 0.5; cursor: not-allowed; }
             .login-input { padding: 12px; font-size: 16px; border-radius: 6px; border: 2px solid #555; background: #222; color: white; outline: none; text-align: center; font-weight: bold; transition: 0.3s; }
             .login-input:focus { border-color: gold; }
+            .intro-music-toggle { position: fixed; left: 20px; bottom: 20px; z-index: 6000; padding: 9px 14px; border: 1px solid rgba(255, 220, 165, 0.4); border-radius: 6px; background: rgba(12, 10, 7, 0.78); color: #f2dfbd; font-size: 13px; cursor: pointer; touch-action: manipulation; }
+            .intro-music-toggle:hover, .intro-music-toggle:focus-visible { border-color: #f2dfbd; background: rgba(55, 39, 19, 0.9); }
         `;
 document.head.appendChild(introStyle);
 
@@ -48,7 +50,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.7.1102.5</div>
+            <div class="title-version">v0.2.7.1102.6</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -106,7 +108,7 @@ const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen hidden-screen";
 lobbyScreen.style.backgroundColor = "#111"; // 추후 배경 이미지 삽입 가능
 lobbyScreen.innerHTML = `
-            <div style="position: absolute; top: 20px; right: 24px; font-size: 14px; color: #aaa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(255, 255, 255, 0.08); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: none; z-index: 5001;">v0.2.7.1102.5</div>
+            <div style="position: absolute; top: 20px; right: 24px; font-size: 14px; color: #aaa; font-family: 'Consolas', 'Courier New', monospace; letter-spacing: 1px; background: rgba(255, 255, 255, 0.08); padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.15); pointer-events: none; z-index: 5001;">v0.2.7.1102.6</div>
             <div style="background: rgba(20,20,25,0.95); border: 2px solid #444; border-radius: 10px; padding: 30px; width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); display: flex; flex-direction: column; gap: 20px; text-align: center;">
                 <div id="lobbyWelcomeMsg" style="color: white; font-size: 18px; font-weight: bold; border-bottom: 1px solid #333; padding-bottom: 15px;">환영합니다, 플레이어님</div>
                 
@@ -132,6 +134,41 @@ lobbyScreen.innerHTML = `
             </div>
         `;
 document.body.appendChild(lobbyScreen);
+
+// 음악 버튼은 타이틀 바깥에 두어 음악만 켜도 로그인으로 넘어가지 않게 합니다.
+const introMusicButton = document.createElement("button");
+introMusicButton.type = "button";
+introMusicButton.className = "intro-music-toggle";
+introMusicButton.dataset.introMusicControl = "true";
+document.body.appendChild(introMusicButton);
+const introMusic = window.createIntroMusic({
+    tracks: ["assets/audio/intro-01.mp3", "assets/audio/intro-02.mp3"],
+    volume: 0.3,
+    onStateChange(state) {
+        const labels = {
+            loading: "음악 준비 중…",
+            playing: "음악 끄기",
+            muted: "음악 켜기",
+            blocked: "음악 켜기",
+            unavailable: "음악 다시 시도"
+        };
+        introMusicButton.dataset.state = state;
+        introMusicButton.textContent = labels[state] || "";
+        introMusicButton.setAttribute("aria-pressed", String(state === "playing"));
+        introMusicButton.hidden = state === "fading" || state === "stopped";
+        introMusicButton.title = state === "blocked"
+            ? "브라우저가 음악 자동 재생을 차단했습니다. 눌러서 음악을 켜세요."
+            : "배경 음악 켜기·끄기";
+    }
+});
+introMusicButton.addEventListener("click", () => introMusic.toggle());
+function resumeIntroMusicAfterGesture(event) {
+    if (event.target instanceof Element && event.target.closest("[data-intro-music-control]")) return;
+    introMusic.resumeAfterGesture();
+}
+// 터치는 손을 떼는 순간의 재생 권한을 사용합니다.
+document.addEventListener("pointerup", resumeIntroMusicAfterGesture, true);
+document.addEventListener("click", resumeIntroMusicAfterGesture, true);
 
 // --- 파이프라인 제어 로직 ---
 let selectedLobbyWeapon = 'sword';
@@ -259,6 +296,10 @@ window.enterWorld = function () {
     }
 
     gameState = "playing";
+    introMusic.fadeOutAndStop(1000);
+    introMusicButton.remove();
+    document.removeEventListener("pointerup", resumeIntroMusicAfterGesture, true);
+    document.removeEventListener("click", resumeIntroMusicAfterGesture, true);
     lobbyScreen.classList.add("hidden-screen");
 
     // 화면 완전 삭제 (가려진 UI 메모리 해제)
