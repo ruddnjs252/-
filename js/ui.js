@@ -23,7 +23,10 @@ introStyle.innerHTML = `
             .title-prompt { position: absolute; left: 50%; bottom: clamp(24px, 6vh, 64px); z-index: 3; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 40px); color: #f2dfbd; font-size: clamp(13px, 1.3vw, 17px); letter-spacing: 0.08em; text-align: center; text-shadow: 0 2px 8px #000, 0 0 18px rgba(255, 174, 75, 0.75); animation: pulse-noti 1.5s infinite; transition: opacity 0.2s ease; pointer-events: none; }
             .title-screen.title-transitioning .title-prompt { animation: none; opacity: 0; }
             .title-screen.title-login-background .title-version { opacity: 0; }
-            .login-screen { background: rgba(3, 4, 7, 0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: opacity 0.65s ease; }
+            .title-ring { position: absolute; z-index: 4; box-sizing: border-box; border: 2px solid rgba(255, 206, 125, 0.85); border-radius: 50%; background: transparent; box-shadow: 0 0 14px rgba(234, 165, 65, 0.35); transform: translate(-50%, -50%) scale(0.015); opacity: 0; animation: title-ring-expand 1.2s linear forwards; pointer-events: none; }
+            .title-ring::after { content: ""; position: absolute; inset: 9%; border: 1px solid rgba(255, 226, 170, 0.5); border-radius: 50%; }
+            @keyframes title-ring-expand { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.015); } 12% { opacity: 0.85; } 80% { opacity: 0.6; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+            .login-screen { background: rgba(3, 4, 7, 0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: opacity 1.2s ease; }
             .lobby-btn { background: #333; color: white; border: 2px solid #555; padding: 10px 20px; font-weight: bold; cursor: pointer; border-radius: 6px; transition: 0.2s; }
             .lobby-btn:hover { background: #555; border-color: gold; }
             .lobby-btn.selected { background: #555; border-color: gold; color: gold; box-shadow: 0 0 10px rgba(255, 215, 0, 0.5); }
@@ -44,7 +47,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.7.1103.1</div>
+            <div class="title-version">v0.2.7.1103.2</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -87,7 +90,7 @@ document.body.appendChild(animScreen);
 const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div class="lobby-version">v0.2.7.1103.1</div>
+            <div class="lobby-version">v0.2.7.1103.2</div>
             <div class="lobby-shell">
                 <header class="lobby-heading">
                     <h2>출정 준비</h2>
@@ -161,14 +164,31 @@ titleScreen.addEventListener("pointerdown", (event) => {
     titleTransitionStarted = true;
     event.preventDefault();
 
-    // 입력 순간의 영상 구도를 고정하고 어두운 흐림 막만 부드럽게 표시합니다.
+    // 영상 구도를 고정한 뒤 원형 선만 퍼뜨려 배경은 흔들리지 않게 합니다.
     if (titleBackgroundVideo) titleBackgroundVideo.pause();
-    gameState = "login";
-    titleScreen.classList.add("title-transitioning", "title-login-background");
-    loginScreen.classList.remove("hidden-screen");
+    const rect = titleScreen.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const diameter = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y)) * 2;
+    const ring = document.createElement("div");
+    ring.className = "title-ring";
+    ring.setAttribute("aria-hidden", "true");
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    ring.style.width = `${diameter}px`;
+    ring.style.height = `${diameter}px`;
+    titleScreen.classList.add("title-transitioning");
+    titleScreen.appendChild(ring);
+
     setTimeout(() => {
-        if (gameState === "login") document.getElementById("loginNameInput").focus();
-    }, 100);
+        ring.remove();
+        gameState = "login";
+        titleScreen.classList.add("title-login-background");
+        loginScreen.classList.remove("hidden-screen");
+        setTimeout(() => {
+            if (gameState === "login") document.getElementById("loginNameInput").focus();
+        }, 1200);
+    }, 1200);
 });
 
 // [로직 2] 로그인 -> 인트로

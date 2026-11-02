@@ -75,7 +75,6 @@ try {
         '--mute-audio',
         '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
         blockAutoplay ? '--autoplay-policy=document-user-activation-required' : '--autoplay-policy=no-user-gesture-required',
-        '--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
         '--remote-debugging-port=0', `--user-data-dir=${temporary}`, '--window-size=800,600', 'about:blank'
     ], { windowsHide: true, stdio: 'ignore' });
     browser.on('error', error => { console.error(error.message); process.exit(1); });
