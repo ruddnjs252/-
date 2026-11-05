@@ -921,14 +921,22 @@
                 ctx.arc(pCenterX, pCenterY, fovRadius, curAimAngle - fovHalfAngle, curAimAngle + fovHalfAngle);
                 ctx.closePath();
 
+                // 부채꼴 바깥만 그릴 수 있게 한 뒤, 발밑 원형 조명도 따로 제외합니다.
+                // 두 조명을 한 경로에서 홀짝 판정하면 겹친 부분이 다시 어두워집니다.
+                ctx.save();
+                ctx.clip("evenodd");
+                ctx.beginPath();
+                ctx.rect(camera.x - pad, camera.y - pad, viewW + pad * 2, viewH + pad * 2);
+
                 // 3. 발밑 초근접 반경 35px 원형 조명 뚫기 (발밑 시야 확보)
                 ctx.moveTo(pCenterX + 35, pCenterY);
                 ctx.arc(pCenterX, pCenterY, 35, 0, Math.PI * 2);
                 ctx.closePath();
 
-                // Even-Odd 규칙으로 60도 부채꼴과 발밑을 제외한 영역을 반투명 암흑(0.75)으로 채움
+                // 두 조명의 바깥에만 기존 농도의 어둠을 한 번 칠합니다.
                 ctx.fillStyle = "rgba(6, 6, 12, 0.75)";
                 ctx.fill("evenodd");
+                ctx.restore();
 
                 // 시야 부채꼴 빛 테두리
                 ctx.strokeStyle = "rgba(255, 230, 160, 0.25)";

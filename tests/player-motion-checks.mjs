@@ -1,5 +1,6 @@
 // 실제 키·터치 입력과 검사용 가상 시계로 8방향 이동 및 발 착지를 검증합니다.
 import assert from 'node:assert/strict';
+import { checkDungeonVisibility } from './dungeon-visibility-checks.mjs';
 
 export async function checkPlayerMotion({ send, evaluate, until, capture }) {
     const near = (actual, expected, message, tolerance = 0.00001) => assert.ok(Math.abs(actual - expected) < tolerance, `${message}: ${actual} / ${expected}`);
@@ -22,6 +23,7 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
     await evaluate(`document.getElementById('loginNameInput').value='점프검사'; submitLogin(); skipIntroToLobby();`);
     await click('#lobbyOnlineButton .lobby-mode-label');
     assert.equal(await evaluate('currentMap'), 'dungeon');
+    const visibility = await checkDungeonVisibility({ send, evaluate, capture });
     await evaluate(`returnToGuild(); document.activeElement?.blur();
         window.__motionClock=0; playerMotionTime=0;
         window.__motionStep=(count,delta)=>{for(let i=0;i<count;i++){__motionClock+=delta;gameLoop(__motionClock);}};
@@ -238,5 +240,5 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
     assert.ok(live.elapsed >= 650 && live.elapsed < 2000, '실제 시간의 점프 완료');
     assert.equal(live.pose.height, 0);
     console.log('실제 화면 프레임으로 약 0.7초 점프·착지 확인');
-    return { directions: 8, durationMs: 700, height: 42, distance: 150, mobile: '조이스틱+점프 동시 터치 통과', bounds };
+    return { directions: 8, durationMs: 700, height: 42, distance: 150, mobile: '조이스틱+점프 동시 터치 통과', visibility, bounds };
 }
