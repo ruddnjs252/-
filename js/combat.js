@@ -143,6 +143,7 @@ window.updateArrowCountUI = updateArrowCountUI;
 
 // [활 차징 공격 시스템]
 function startBowCharging() {
+    if (gameState !== "playing" || player.jump) return false;
     const wpn = player.equipment?.mainWeapon;
     const isBow = wpn && (wpn.baseId === "bow_basic" || (typeof ITEM_DB !== "undefined" && ITEM_DB[wpn.baseId]?.weaponType === "bow"));
     if (!isBow) return false;
@@ -170,6 +171,7 @@ function cancelBowCharging() {
 window.cancelBowCharging = cancelBowCharging;
 
 function releaseBowShot(wMouseX, wMouseY) {
+    if (player.jump) { cancelBowCharging(); return false; }
     if (!isBowCharging) return false;
 
     const wpn = player.equipment?.mainWeapon;
@@ -296,6 +298,7 @@ window.releaseBowShot = releaseBowShot;
 
 // [좌클릭 기본 공격 로직: 근접 무기(검/도끼/지팡이)]
 function executeBasicAttack(wMouseX, wMouseY) {
+    if (gameState !== "playing" || player.jump) return false;
     if (typeof attackTimer !== 'undefined' && attackTimer > 0) return false;
 
     const wpn = player.equipment?.mainWeapon;
@@ -337,6 +340,7 @@ function executeBasicAttack(wMouseX, wMouseY) {
 
 // 마우스 우클릭 시 현재 선택된 슬롯의 스킬 쿨타임을 점검하고 조준(aiming) 상태로 전환합니다.
 function aimCurrentQuickSlot() {
+    if (gameState !== "playing" || player.jump) return false;
     const activeSkill = getActiveQuickSlotSkill();
     if (!activeSkill) { addFloatingText(player.x, player.y - 10, "빈 슬롯입니다.", "gray"); return; }
     let cd = player.skillCooldowns[activeSkill.id] || 0;
@@ -351,6 +355,7 @@ function startSkillCooldown(skillId, cooldownSec) {
 
 // 마우스 좌클릭 시 조준 중이던 스킬을 마우스 커서 위치(월드 좌표)로 발사/이동시킵니다.
 function executeAimingSkill() {
+    if (gameState !== "playing" || player.jump) return false;
     const activeSkill = getActiveQuickSlotSkill();
     if (!activeSkill) return false;
 

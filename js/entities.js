@@ -114,6 +114,7 @@ window.spawnDungeonChests = spawnDungeonChests;
 
 // 데스 스크린에서 '길드에서 부활하기' 클릭 시
 function respawn() {
+    resetPlayerJump();
     player.currentHp = player.maxHp;
     player.currentStamina = player.maxStamina;
     player.currentMana = player.maxMana;
@@ -140,6 +141,7 @@ function takeQuest() {
 
 // 포탈을 타고 던전으로 진입할 때 미로 몬스터 및 상자를 활성화
 function enterDungeon() {
+    resetPlayerJump();
     currentMap = "dungeon";
     player.x = 1500; player.y = 1500; 
     spawnDungeonGoblins();
@@ -151,6 +153,7 @@ function enterDungeon() {
 
 // 던전에서 다시 길드로 안전하게 귀환
 function returnToGuild() {
+    resetPlayerJump();
     currentMap = "guild";
     player.x = 100; player.y = 350;
     if (typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {

@@ -17,6 +17,24 @@
 
 ## 2. 노트북 개발 환경 (Windows)
 
+### 플레이어 이동·점프 확인 (v0.2.7.1105.1)
+
+- WASD/방향키 이동, Shift 달리기, Space 덤블링 점프. 모바일은 조이스틱과 `점프` 버튼 사용.
+- 점프는 700ms·150px·최대 높이 42px이며 기존 도약 스킬과 별개. 공중 방향 변경·추가 점프·공격/스킬·벽 넘기·무적은 지원하지 않음. 가방과 시스템 메뉴에서는 점프 진행을 일시정지.
+- 파일 직접 열기에서는 브라우저 보안상 투명 여백 측정이 제한될 수 있어 로컬 HTTP 실행 권장.
+- Windows에서 직접 통과한 검사:
+
+  ```powershell
+  node tests/player-motion-unit.mjs
+  node tests/title-ripple-smoke.mjs --player-motion --screenshot
+  node tests/title-ripple-smoke.mjs --lobby
+  node tests/title-ripple-smoke.mjs --title-transition
+  ```
+
+- 브라우저 검사기는 기본 Windows Chrome 경로를 사용하며 `UTU_CHROME_PATH`로 경로 지정 가능. 제한된 실행 환경에서는 Chrome 제어 연결이 시간 초과되어 허용된 로컬 브라우저 실행이 필요했음. 다른 사용자 브라우저를 종료하거나 개인 프로필을 사용하지 말 것.
+- 점프 검사는 가상 시계로 중간 자세를 확인한 뒤 실제 화면 프레임으로 약 0.7초 점프·착지를 별도로 확인. `--screenshot`의 확대 검토 캡처는 OS 임시 폴더에 저장.
+- [검증 필요] Android ARM64에서 이 Node/Chrome 자동 검사 명령의 실행, 실제 점프 성능·버튼 배치·멀티 터치 감각은 확인하지 않음. 모바일 화면 모의 검사를 실제 태블릿 검증으로 간주하지 말 것.
+
 - **OS**: Windows 11
 - **에디터**: Antigravity IDE / VS Code
 - **브라우저**: Google Chrome, Microsoft Edge 권장

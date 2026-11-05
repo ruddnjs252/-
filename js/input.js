@@ -20,6 +20,13 @@
             const introStates = ["title", "login", "intro", "lobby", "npcMenu"];
             if (introStates.includes(gameState)) return; 
 
+            if (e.code === "Space" && gameState === "playing") {
+                if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target.isContentEditable) return;
+                e.preventDefault();
+                if (!e.repeat) startPlayerJump();
+                return;
+            }
+
             keys[e.key] = true;
             if (e.key.length === 1) keys[e.key.toLowerCase()] = true;
 
@@ -32,6 +39,7 @@
             if (isEKey && gameState === "playing") handleEKey();
             
             if (e.key.toLowerCase() === 'f' && gameState === "playing") {
+                if (player.jump) return;
                 if (targetedFieldItem) {
                     pickupFieldItem(targetedFieldItem);
                 } else if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && Array.isArray(MAP_DATA.dungeon.chests)) {
@@ -116,7 +124,7 @@
         // [마우스/터치 월드 인터랙션 및 공격 처리기]
         function handleCanvasInteraction(clientX, clientY, isRightClick = false) {
             if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return false; 
-            if (gameState !== "playing") return false;
+            if (gameState !== "playing" || player.jump) return false;
 
             const rect = canvas.getBoundingClientRect();
             const canvasX = (clientX - rect.left) * (canvas.width / rect.width);
@@ -283,6 +291,7 @@
 
         // 윈도우 포커스 해제 시 상태 초기화
         window.addEventListener("blur", () => {
+            keys = {};
             isRightMouseDown = false;
             if (typeof cancelBowCharging === "function") cancelBowCharging();
             if (player && player.aimingSkill) {
@@ -308,12 +317,20 @@
             const btnSkill = document.getElementById("vpad-skill");
             const btnR = document.getElementById("vpad-r");
             const btnE = document.getElementById("vpad-e");
+            const btnJump = document.getElementById("vpad-jump");
+
+            if (btnJump) btnJump.addEventListener("pointerdown", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                startPlayerJump();
+            });
 
             let touchId = null;
             let startX = 0, startY = 0;
 
             window.addEventListener("touchstart", (e) => {
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return; 
+                if (gameState !== "playing" || e.target.closest(".vpad-btn, #quick-slot-wrapper")) return;
                 for (let i = 0; i < e.changedTouches.length; i++) {
                     let t = e.changedTouches[i];
                     if (t.clientX < window.innerWidth / 2 && touchId === null) {

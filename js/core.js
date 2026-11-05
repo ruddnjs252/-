@@ -24,25 +24,16 @@ let gameState = "playing";
 let currentMap = "guild";  
 let storageOpenedFromLobby = false; // 로비에서 장비를 준비하는 동안 게임 진행을 멈춥니다.
 
-// 플레이어 캐릭터 4방향 스프라이트 에셋
+// 좌우 반전을 포함한 플레이어 8방향 정지 이미지입니다.
 const playerSprites = {
     down: new Image(),
     up: new Image(),
     side: new Image(),
+    upRight: new Image(),
+    downRight: new Image(),
+    bounds: {},
     loaded: false
 };
-playerSprites.down.src = "assets/player/player_down.png";
-playerSprites.up.src = "assets/player/player_up.png";
-playerSprites.side.src = "assets/player/player_side.png";
-
-let _loadedSpritesCount = 0;
-const _checkSpriteLoaded = () => {
-    _loadedSpritesCount++;
-    if (_loadedSpritesCount >= 3) playerSprites.loaded = true;
-};
-playerSprites.down.onload = _checkSpriteLoaded;
-playerSprites.up.onload = _checkSpriteLoaded;
-playerSprites.side.onload = _checkSpriteLoaded;
 
 // 늑대인간 용병 '돌프하' 3방향 스프라이트 에셋
 const dolphaSprites = {
@@ -86,7 +77,10 @@ let dolpha = {
 
 let player = {
     name: "방랑자",
-    facing: "down", // 현재 바라보는 방향: down(하), up(상), right(우), left(좌)
+    facing: "down", // 이동·조준에 따른 8방향 시선입니다.
+    moveDirX: 0, moveDirY: 1, // 멈춰 있을 때도 마지막 이동 방향을 기억합니다.
+    walkTimer: 0,
+    jump: null,
     x: 500, y: 500, width: 30, height: 30, color: "cyan", speed: 5, 
     stats: { hp: 3, str: 3, dex: 3, mana: 3, stamina: 3, charm: 3 }, 
     baseStats: { hp: 3, str: 3, dex: 3, mana: 3, stamina: 3, charm: 3 }, // <-- [핵심 수정] 한글 스탯명을 모두 영어로 통일!

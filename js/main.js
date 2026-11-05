@@ -1,16 +1,21 @@
 // [MAIN: 메인 게임 루프 및 초기 킥오프]
 
 // [MOD-018: 메인 게임 루프 (60프레임 반복 렌더링)]
-        function gameLoop() {
+        let playerMotionTime = performance.now();
+        function gameLoop(now = performance.now()) {
+            const motionDelta = Math.max(0, Math.min(50, now - playerMotionTime));
+            playerMotionTime = now;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (player.jump && (gameState === "dead" || gameState === "knockback" || player.currentHp <= 0)) resetPlayerJump();
 
             // 타이틀, 로그인, 로비 화면일 때는 무거운 월드 렌더링을 건너뜀
             if (storageOpenedFromLobby || gameState === "title" || gameState === "login" || gameState === "intro" || gameState === "lobby" || gameState === "charCreation" || gameState === "npcMenu") {
                 requestAnimationFrame(gameLoop); return; 
             }
 
-            const pCenterX = player.x;
-            const pCenterY = player.y;
+            let pCenterX = player.x;
+            let pCenterY = player.y;
             const playerRadius = player.width / 2;
             
             const activeSkill = typeof getActiveQuickSlotSkill === "function" ? getActiveQuickSlotSkill() : null;
@@ -75,7 +80,11 @@
                 let nextX = player.x;
                 let nextY = player.y;
 
-                if (player.dashTimer > 0) {
+                if (player.jump) {
+                    const next = advancePlayerJump(typeof isMenuOpen !== "undefined" && isMenuOpen ? 0 : motionDelta);
+                    nextX = next.x;
+                    nextY = next.y;
+                } else if (player.dashTimer > 0) {
                     player.dashTimer--;
                     nextX += player.dashDirX * player.dashSpeed;
                     nextY += player.dashDirY * player.dashSpeed;
@@ -102,7 +111,8 @@
                         });
                     }
                 } else {
-                    let isMoving = keys["ArrowUp"] || keys["w"] || keys["s"] || keys["ArrowDown"] || keys["a"] || keys["ArrowLeft"] || keys["d"] || keys["ArrowRight"];
+                    const moveInput = getPlayerMoveInput();
+                    const isMoving = moveInput.moving;
                     let currentSpeed = player.speed;
                     let isSprinting = false;
 
@@ -118,10 +128,8 @@
                         player.sprintTimer = 0;
                     }
 
-                    if (keys["ArrowUp"] || keys["w"]) nextY -= currentSpeed;
-                    if (keys["ArrowDown"] || keys["s"]) nextY += currentSpeed;
-                    if (keys["ArrowLeft"] || keys["a"]) nextX -= currentSpeed;
-                    if (keys["ArrowRight"] || keys["d"]) nextX += currentSpeed;
+                    nextX += moveInput.x * currentSpeed;
+                    nextY += moveInput.y * currentSpeed;
 
                     nextX = Math.max(playerRadius, Math.min(nextX, WORLD_WIDTH - playerRadius));
                     nextY = Math.max(playerRadius, Math.min(nextY, WORLD_HEIGHT - playerRadius));
@@ -143,6 +151,9 @@
                     // [통통 튀는 바운스 걸음 타이머 계산: else 블록 내부로 안전하게 배치]
                     const actuallyMoved = (nextX !== player.x || nextY !== player.y);
                     if (isMoving && actuallyMoved) {
+                        player.moveDirX = moveInput.x;
+                        player.moveDirY = moveInput.y;
+                        player.facing = getPlayerFacing(moveInput.x, moveInput.y);
                         const stepSpeed = isSprinting ? 0.35 : 0.22;
                         player.walkTimer = (player.walkTimer || 0) + stepSpeed;
                     } else {
@@ -269,6 +280,9 @@
                 }
             }
 
+            // 이동 처리 후의 위치를 몸·무기·그림자에 함께 사용합니다.
+            pCenterX = player.x;
+            pCenterY = player.y;
             const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
             const viewW = canvas.width / curZoom;
             const viewH = canvas.height / curZoom;
@@ -486,27 +500,21 @@
             // 플레이어 조준 각도 및 바라보는 방향 계산
             let wMouseX = (mouseX / curZoom) + camera.x;
             let wMouseY = (mouseY / curZoom) + camera.y;
-            const aimAngle = Math.atan2(wMouseY - pCenterY, wMouseX - pCenterX);
-
-            // 마우스 조준 각도에 따른 4방향 결정
-            if (aimAngle >= -Math.PI / 4 && aimAngle <= Math.PI / 4) {
-                player.facing = "right";
-            } else if (aimAngle > Math.PI / 4 && aimAngle < 3 * Math.PI / 4) {
-                player.facing = "down";
-            } else if (aimAngle < -Math.PI / 4 && aimAngle > -3 * Math.PI / 4) {
-                player.facing = "up";
-            } else {
-                player.facing = "left";
-            }
+            const aimAngle = player.jump ? Math.atan2(player.jump.y, player.jump.x) : Math.atan2(wMouseY - pCenterY, wMouseX - pCenterX);
+            updatePlayerFacing(aimAngle);
+            const playerPose = getPlayerPose();
+            const visualFacing = playerPose.facing;
+            const weaponBehindPlayer = visualFacing.startsWith("up");
 
             // 0. 걸을 때 통통 튀는 바운스(Bounce) 연산
-            const isWalking = (typeof player.walkTimer === "number" && player.walkTimer > 0);
-            const bounceY = isWalking ? -Math.abs(Math.sin(player.walkTimer)) * 5 : 0;
+            const isWalking = !playerPose.airborne && player.walkTimer > 0;
+            const bounceY = -playerPose.height;
 
             // 1. 발밑 그림자 (원근감 및 입체감)
             ctx.save();
             ctx.beginPath();
-            const shadowScale = isWalking ? Math.max(0.7, 1 - (Math.abs(bounceY) / 5) * 0.25) : 1;
+            const shadowScale = playerPose.airborne ? 1 - playerPose.height / PLAYER_JUMP.height * 0.45 :
+                (isWalking ? Math.max(0.7, 1 - (Math.abs(bounceY) / 5) * 0.25) : 1);
             ctx.ellipse(pCenterX, pCenterY + 12, 14 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
             ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
             ctx.fill();
@@ -607,7 +615,7 @@
                 if (isBowEquipped) {
                     // ★ 활(Bow) 무기 외형 렌더링
                     ctx.save();
-                    ctx.translate(pCenterX, pCenterY);
+                    ctx.translate(pCenterX, pCenterY + bounceY);
                     ctx.rotate(aimAngle);
                     ctx.translate(playerRadius + 8, 0);
 
@@ -707,16 +715,8 @@
                     const weaponLength = 48, weaponWidth = 10;
                     
                     // 방향별 캐릭터 오른손 오프셋 계산 (bounceY 연동)
-                    let handOffsetX = -13, handOffsetY = 2;
-                    if (player.facing === "down") {
-                        handOffsetX = -13; handOffsetY = 2;
-                    } else if (player.facing === "up") {
-                        handOffsetX = 13; handOffsetY = 2;
-                    } else if (player.facing === "right") {
-                        handOffsetX = 11; handOffsetY = 3;
-                    } else if (player.facing === "left") {
-                        handOffsetX = -11; handOffsetY = 3;
-                    }
+                    const handOffset = getPlayerHandOffset(visualFacing);
+                    const handOffsetX = handOffset.x, handOffsetY = handOffset.y;
 
                     const handX = pCenterX + handOffsetX;
                     const handY = pCenterY + handOffsetY + bounceY;
@@ -784,8 +784,8 @@
             }
 
             // [Z-Order 1]: 캐릭터가 뒤돌아 서 있을 때는 몸체보다 무기를 먼저(등 뒤 레이어) 렌더링
-            if (player.facing === "up" && gameState === "playing") {
-                renderEquippedWeapon();
+            if (weaponBehindPlayer && gameState === "playing") {
+                withPlayerBodyTransform(ctx, pCenterX, pCenterY, playerPose, renderEquippedWeapon);
             }
 
             // 2. 플레이어 캐릭터 스프라이트 렌더링
@@ -797,27 +797,8 @@
                     ctx.globalAlpha = 0.7; // 대시 중 잔상 느낌
                 }
 
-                const renderH = 46;
-                const footY = pCenterY + 14;
-                const drawY = footY - renderH + bounceY;
-
-                if (player.facing === "down") {
-                    const renderW = Math.round(renderH * (380 / 480)); // 약 36px
-                    ctx.drawImage(playerSprites.down, pCenterX - renderW / 2, drawY, renderW, renderH);
-                } else if (player.facing === "up") {
-                    const renderW = Math.round(renderH * (380 / 480)); // 약 36px
-                    ctx.drawImage(playerSprites.up, pCenterX - renderW / 2, drawY, renderW, renderH);
-                } else if (player.facing === "right") {
-                    const renderW = Math.round(renderH * (252 / 418)); // 약 28px
-                    ctx.drawImage(playerSprites.side, pCenterX - renderW / 2, drawY, renderW, renderH);
-                } else if (player.facing === "left") {
-                    const renderW = Math.round(renderH * (252 / 418)); // 약 28px
-                    ctx.save();
-                    ctx.translate(pCenterX, 0);
-                    ctx.scale(-1, 1);
-                    ctx.drawImage(playerSprites.side, -renderW / 2, drawY, renderW, renderH);
-                    ctx.restore();
-                }
+                withPlayerBodyTransform(ctx, pCenterX, pCenterY, playerPose,
+                    () => drawPlayerSprite(ctx, pCenterX, pCenterY, playerPose));
                 ctx.restore();
             } else {
                 // 스프라이트 로딩 전 폴백 (기존 원형)
@@ -913,8 +894,8 @@
                 }
 
                 // [Z-Order 2]: 정면이나 측면을 볼 때는 무기를 캐릭터 몸체 앞(나중에)에 렌더링
-                if (player.facing !== "up") {
-                    renderEquippedWeapon();
+                if (!weaponBehindPlayer) {
+                    withPlayerBodyTransform(ctx, pCenterX, pCenterY, playerPose, renderEquippedWeapon);
                 }
             }
 
