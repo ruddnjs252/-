@@ -47,7 +47,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.7.1105.2</div>
+            <div class="title-version">v0.2.7.1105.3</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -90,7 +90,7 @@ document.body.appendChild(animScreen);
 const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div class="lobby-version">v0.2.7.1105.2</div>
+            <div class="lobby-version">v0.2.7.1105.3</div>
             <div class="lobby-shell">
                 <header class="lobby-heading">
                     <h2>출정 준비</h2>
@@ -108,7 +108,7 @@ lobbyScreen.innerHTML = `
                     <button type="button" class="lobby-menu lobby-map" disabled><strong>맵 제작</strong><small>준비 중</small></button>
                     <div class="lobby-submenu">
                         <button type="button" id="lobbyStorageButton" class="lobby-menu" onclick="openStorage()"><strong>창고</strong><small>장비와 소지품 준비</small></button>
-                        <button type="button" class="lobby-menu" disabled><strong>연습장</strong><small>준비 중</small></button>
+                        <button type="button" id="lobbyPracticeButton" class="lobby-menu" onclick="enterPracticeRoom()"><strong>연습장</strong><small>전투와 장비 시험</small></button>
                         <button type="button" class="lobby-menu" disabled><strong>설정</strong><small>준비 중</small></button>
                         <button type="button" class="lobby-menu" disabled><strong>컬렉션</strong><small>준비 중</small></button>
                     </div>
@@ -613,6 +613,7 @@ function toggleFullScreen() {
 
 let notiTimer;
 function returnToLobby() {
+    if (isPracticeRoom()) { exitPracticeRoom(); return; }
     const noti = document.getElementById("lobbyNoti");
     noti.style.opacity = "1";
     clearTimeout(notiTimer);

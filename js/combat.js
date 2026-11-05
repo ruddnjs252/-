@@ -131,7 +131,7 @@ function updateArrowCountUI() {
 
     const totalArrows = typeof getTotalArrowCount === "function" ? getTotalArrowCount() : 0;
     el.style.display = "block";
-    el.innerText = `🏹 화살: ${totalArrows}개`;
+    el.innerText = typeof isPracticeRoom === "function" && isPracticeRoom() ? "연습용 화살: 무제한" : `🏹 화살: ${totalArrows}개`;
 
     if (totalArrows <= 0) {
         el.classList.add("empty-arrow");
@@ -319,8 +319,8 @@ function executeBasicAttack(wMouseX, wMouseY) {
     const totalDmg = (player.stats.str * 3) + 5;
 
     // 던전 고블린 적중 판정 (사거리 내 + 마우스 부채꼴 방향 판정)
-    if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
-        const gobList = Array.isArray(MAP_DATA.dungeon.goblins) ? MAP_DATA.dungeon.goblins : (MAP_DATA.dungeon.goblin ? [MAP_DATA.dungeon.goblin] : []);
+    if (getCombatEnemies().length) {
+        const gobList = getCombatEnemies();
         gobList.forEach(gob => {
             if (!gob.active) return;
             const dist = Math.hypot(gob.x - pCenterX, gob.y - pCenterY);
@@ -359,8 +359,9 @@ function executeAimingSkill() {
     const activeSkill = getActiveQuickSlotSkill();
     if (!activeSkill) return false;
 
-    let wMouseX = mouseX + camera.x;
-    let wMouseY = mouseY + camera.y;
+    const skillZoom = isPracticeRoom() ? cameraZoom : 1;
+    let wMouseX = mouseX / skillZoom + camera.x;
+    let wMouseY = mouseY / skillZoom + camera.y;
     const pCenterX = player.x;
     const pCenterY = player.y;
     const aimAngle = Math.atan2(wMouseY - pCenterY, wMouseX - pCenterX);
@@ -395,8 +396,8 @@ function executeAimingSkill() {
 
         const totalDmg = (player.stats.str * 3) + activeSkill.bonusDmg;
         // 고블린이 범위 내에 있다면 광역 데미지
-        if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
-            const gobList = Array.isArray(MAP_DATA.dungeon.goblins) ? MAP_DATA.dungeon.goblins : (MAP_DATA.dungeon.goblin ? [MAP_DATA.dungeon.goblin] : []);
+        if (getCombatEnemies().length) {
+            const gobList = getCombatEnemies();
             gobList.forEach(gob => {
                 if (!gob.active) return;
                 if (Math.hypot(gob.x - slamX, gob.y - slamY) < 80 + gob.size / 2) {
@@ -497,8 +498,11 @@ function executeAimingSkill() {
         const arrowDmg = (player.stats.str * 2) + 26 + activeSkill.bonusDmg; // 가장 강력한 데미지
 
         const shotCount = Math.min(3, totalArrows);
+        // 연습장 퇴장 뒤 남은 연사 예약이 원본 소지품을 소비하지 않도록 합니다.
+        const shootingPlayer = player, shootingMap = currentMap;
         for (let i = 0; i < shotCount; i++) {
             setTimeout(() => {
+                if (player !== shootingPlayer || currentMap !== shootingMap || gameState !== "playing") return;
                 if (typeof consumeArrow === "function") consumeArrow();
                 const curCenterX = player.x + player.width / 2;
                 const curCenterY = player.y + player.height / 2;
@@ -551,8 +555,9 @@ function executeAimingSkill() {
 
 // [MOD-015-4: 타격 및 경험치/레벨업 로직]
 function applyDamageToGoblin(dmg, targetGob) {
-    let gob = targetGob || (MAP_DATA.dungeon && Array.isArray(MAP_DATA.dungeon.goblins) && MAP_DATA.dungeon.goblins.length > 0 ? MAP_DATA.dungeon.goblins[0] : MAP_DATA.dungeon.goblin);
+    let gob = targetGob || getCombatEnemies()[0];
     if (!gob || !gob.active) return;
+    if (gob.practice) { damagePracticeMonster(dmg, gob); return; }
 
     gob.hp -= dmg;
     addFloatingText(gob.x, gob.y - gob.size, dmg, "orange"); // 딜 캐치 텍스트

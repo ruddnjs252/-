@@ -8,7 +8,11 @@ function checkObstacleCollision(x, y, w, h) {
     const boxW = (typeof w !== "undefined") ? w : (typeof player !== "undefined" ? player.width : 30);
     const boxH = (typeof h !== "undefined") ? h : (typeof player !== "undefined" ? player.height : 30);
 
-    if (currentMap === "guild" && typeof MAP_DATA !== "undefined") {
+    if (currentMap === "practice" && typeof MAP_DATA !== "undefined") {
+        const room = MAP_DATA.practice.bounds, wall = MAP_DATA.practice.barrier;
+        if (x < room.x + 16 || y < room.y + 16 || x + boxW > room.x + room.w - 16 || y + boxH > room.y + room.h - 16) return true;
+        return checkRectCollision(x, y, boxW, boxH, wall.x, wall.y, wall.w, wall.h);
+    } else if (currentMap === "guild" && typeof MAP_DATA !== "undefined") {
         const rec = MAP_DATA.guild.receptionist;
         const por = MAP_DATA.guild.portal;
         const chs = MAP_DATA.guild.personalChest;

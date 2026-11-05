@@ -360,6 +360,7 @@ function showTooltip(e, itemObj) {
 
         // [중복 강화 재료 선택 팝업: 소켓을 눌렀을 때 사용 가능한 강화 재료 인챈트 목록을 보여주고 선택]
         function openUpgradeEnchantPopup(slotKey, socketIndex, baseId) {
+            if (typeof isPracticeRoom === "function" && isPracticeRoom() && slotKey === "mainWeapon") { openPracticeEnchantSocket(socketIndex); return; }
             let allScrolls = getAvailableEnchantScrolls();
             let targetScrolls = allScrolls.filter(i => {
                 if (!ITEM_DB[i.baseId] || ITEM_DB[i.baseId].type !== "enchant") return false;
@@ -447,6 +448,7 @@ function showTooltip(e, itemObj) {
         }
 
         function openEnchantPopup(slotKey, socketIndex) {
+            if (typeof isPracticeRoom === "function" && isPracticeRoom() && slotKey === "mainWeapon") { openPracticeEnchantSocket(socketIndex); return; }
             let allScrolls = getAvailableEnchantScrolls();
             let item = player.equipment[slotKey];
             let equippedEnchants = (item && item.sockets) ? item.sockets.filter(s => s !== null).map(s => typeof s === "string" ? s : s.baseId) : [];
@@ -2464,6 +2466,7 @@ function showTooltip(e, itemObj) {
         // [화살 시스템 유틸리티]
         // 1. 인벤토리 내의 총 화살 수량 계산
         function getTotalArrowCount() {
+            if (typeof isPracticeRoom === "function" && isPracticeRoom()) return 999999;
             if (typeof myInventoryItems === "undefined" || !Array.isArray(myInventoryItems)) return 0;
             return myInventoryItems
                 .filter(item => item && item.baseId === "arrow")
@@ -2473,6 +2476,7 @@ function showTooltip(e, itemObj) {
 
         // 2. 화살 1개 소모 함수 (수량 차감 및 0개 소진 시 인벤토리 제거)
         function consumeArrow() {
+            if (typeof isPracticeRoom === "function" && isPracticeRoom()) return true;
             if (typeof myInventoryItems === "undefined" || !Array.isArray(myInventoryItems)) return false;
             const arrowItem = myInventoryItems.find(item => item && item.baseId === "arrow" && (item.count || 1) > 0);
             if (!arrowItem) return false;

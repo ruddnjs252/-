@@ -271,7 +271,9 @@ function updatePlayerTotalStats() {
                     let level = (typeof sock === "object" && sock.level) ? sock.level : 1;
                     if (baseId && ITEM_DB[baseId] && ITEM_DB[baseId].enchantEffect) {
                         let enchData = ITEM_DB[baseId].enchantEffect;
-                        totalStats[enchData.stat] = (totalStats[enchData.stat] || 0) + (enchData.value * level);
+                        if (enchData.stat && Number.isFinite(enchData.value)) {
+                            totalStats[enchData.stat] = (totalStats[enchData.stat] || 0) + (enchData.value * level);
+                        }
                     }
                 });
             }

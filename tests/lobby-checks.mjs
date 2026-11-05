@@ -54,7 +54,7 @@ export async function checkLobby({ send, evaluate, until, capture, entryOnly = f
     await tap('#animSkipMsg');
     await until(`gameState === 'lobby'`);
     assert.equal(await evaluate(`document.querySelectorAll('.lobby-layout button').length`), 7);
-    assert.equal(await evaluate(`document.querySelectorAll('.lobby-layout button:disabled').length`), 5);
+    assert.equal(await evaluate(`document.querySelectorAll('.lobby-layout button:disabled').length`), 4);
     assert.equal(await evaluate(`document.getElementById('wpn_sword')`), null);
     assert.equal(await evaluate('player.equipment.mainWeapon'), null);
     const originalIds = await allItemIds();

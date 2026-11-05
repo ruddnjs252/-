@@ -1,5 +1,12 @@
 // [MAP-001-START] 기본 맵 및 환경 오브젝트 데이터
 const MAP_DATA = {
+    practice: {
+        bounds: { x: 900, y: 900, w: 1100, h: 700 },
+        playerSpawn: { x: 1450, y: 1495 },
+        monsterSpawn: { x: 1450, y: 1050 },
+        barrier: { x: 1190, y: 1325, w: 520, h: 80 },
+        goblins: []
+    },
     guild: {
         receptionist: { x: 485, y: 150, size: 30, color: "pink", hp: 9999, maxHp: 9999, name: "접수원" },
         portal: { x: 30, y: 250, w: 40, h: 250, color: "purple", name: "포탈" },

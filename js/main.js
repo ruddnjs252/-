@@ -14,6 +14,11 @@
                 requestAnimationFrame(gameLoop); return; 
             }
 
+            if (isPracticeRoom()) {
+                updatePracticeCamera();
+                updatePracticeRoom(motionDelta);
+            }
+
             let pCenterX = player.x;
             let pCenterY = player.y;
             const playerRadius = player.width / 2;
@@ -100,8 +105,8 @@
                         player.dashTimer = 0; nextX = player.x; nextY = player.y; 
                     }
 
-                    if ((player.activeSkillType === "charge" || player.activeSkillType === "leap_attack") && currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
-                        const gobList = Array.isArray(MAP_DATA.dungeon.goblins) ? MAP_DATA.dungeon.goblins : (MAP_DATA.dungeon.goblin ? [MAP_DATA.dungeon.goblin] : []);
+                    if ((player.activeSkillType === "charge" || player.activeSkillType === "leap_attack") && getCombatEnemies().length) {
+                        const gobList = getCombatEnemies();
                         gobList.forEach(gob => {
                             if (!gob.active) return;
                             if (Math.hypot(nextX - gob.x, nextY - gob.y) < playerRadius + gob.size/2) {
@@ -184,8 +189,8 @@
                         let p = projectiles[i];
 
                         // ★ [추격(Homing) 인챈트 유도 비행: 가장 가까운 살아있는 고블린 탐색]
-                        if (p.isHoming && currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
-                            const gobList = Array.isArray(MAP_DATA.dungeon.goblins) ? MAP_DATA.dungeon.goblins : (MAP_DATA.dungeon.goblin ? [MAP_DATA.dungeon.goblin] : []);
+                        if (p.isHoming && getCombatEnemies().length) {
+                            const gobList = getCombatEnemies();
                             let closestGob = null;
                             let closestDist = 500;
                             for (const g of gobList) {
@@ -216,10 +221,10 @@
                         p.traveled += Math.hypot(p.vx, p.vy);
 
                         // 벽/장애물 충돌 검사
-                        if (typeof checkObstacleCollision === "function" && checkObstacleCollision(p.x - 5, p.y - 5)) {
+                        if (typeof checkObstacleCollision === "function" && checkObstacleCollision(p.x - 5, p.y - 5, ...(isPracticeRoom() ? [10,10] : []))) {
                             if (typeof addVisualEffect === "function") addVisualEffect(p.x, p.y, 10, "gray");
                             // 빗나간 화살은 땅에 박혀 F키/마우스로 회수 가능 (복제 화살 제외)
-                            if (p.isPickable && typeof fieldItems !== "undefined") {
+                            if (p.isPickable && !isPracticeRoom() && typeof fieldItems !== "undefined") {
                                 fieldItems.push({
                                     id: "arrow_drop_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
                                     baseId: "arrow",
@@ -234,8 +239,8 @@
                         }
 
                         // 던전 고블린 피격 검사 (몬스터에 박힌 화살은 회수 불가!)
-                        if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
-                            const gobList = Array.isArray(MAP_DATA.dungeon.goblins) ? MAP_DATA.dungeon.goblins : (MAP_DATA.dungeon.goblin ? [MAP_DATA.dungeon.goblin] : []);
+                        if (getCombatEnemies().length) {
+                            const gobList = getCombatEnemies();
                             let hitGob = null;
                             for (const gob of gobList) {
                                 if (!gob.active || gob.hp <= 0) continue;
@@ -254,7 +259,7 @@
 
                         // 최대 사거리 도달 또는 맵 경계 이탈 시 소멸 (사거리가 다한 화살은 땅에 박힘)
                         if (p.traveled >= p.maxDist || p.x < 0 || p.x > WORLD_WIDTH || p.y < 0 || p.y > WORLD_HEIGHT) {
-                            if (p.isPickable && typeof fieldItems !== "undefined" && p.x >= 0 && p.x <= WORLD_WIDTH && p.y >= 0 && p.y <= WORLD_HEIGHT) {
+                            if (p.isPickable && !isPracticeRoom() && typeof fieldItems !== "undefined" && p.x >= 0 && p.x <= WORLD_WIDTH && p.y >= 0 && p.y <= WORLD_HEIGHT) {
                                 fieldItems.push({
                                     id: "arrow_drop_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
                                     baseId: "arrow",
@@ -286,10 +291,12 @@
             const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
             const viewW = canvas.width / curZoom;
             const viewH = canvas.height / curZoom;
-            camera.x = player.x - viewW / 2;
-            camera.y = player.y - viewH / 2;
-            camera.x = Math.max(0, Math.min(camera.x, WORLD_WIDTH - viewW));
-            camera.y = Math.max(0, Math.min(camera.y, WORLD_HEIGHT - viewH));
+            if (!isPracticeRoom()) {
+                camera.x = player.x - viewW / 2;
+                camera.y = player.y - viewH / 2;
+                camera.x = Math.max(0, Math.min(camera.x, WORLD_WIDTH - viewW));
+                camera.y = Math.max(0, Math.min(camera.y, WORLD_HEIGHT - viewH));
+            }
 
             // === [월드 렌더링 시작 (카메라 줌인 스케일 적용)] ===
             ctx.save();
@@ -307,7 +314,9 @@
             }
 
             // 길드 오브젝트
-            if (currentMap === "guild" && typeof MAP_DATA !== "undefined") {
+            if (isPracticeRoom()) {
+                drawPracticeWorld(ctx);
+            } else if (currentMap === "guild" && typeof MAP_DATA !== "undefined") {
                 const por = MAP_DATA.guild.portal;
                 const chs = MAP_DATA.guild.personalChest;
 
@@ -369,14 +378,16 @@
                     });
                 }
 
-                // 4. 다수 고블린 AI 이동, 공격 및 렌더링
-                const gobList = Array.isArray(MAP_DATA.dungeon.goblins) ? MAP_DATA.dungeon.goblins : (MAP_DATA.dungeon.goblin ? [MAP_DATA.dungeon.goblin] : []);
+            }
+            if (currentMap === "dungeon" || isPracticeRoom()) {
+                // 던전과 연습장이 같은 몬스터 표시·피격 처리를 사용합니다.
+                const gobList = getCombatEnemies();
                 gobList.forEach(gob => {
                     if (!gob.active) return;
                     const dx = pCenterX - gob.x, dy = pCenterY - gob.y;
                     const dist = Math.hypot(dx, dy);
 
-                    if (gameState === "playing") {
+                    if (gameState === "playing" && !isPracticeRoom()) {
                         if (dist > 22) {
                             let nextGx = gob.x + (dx / dist) * gob.speed;
                             let nextGy = gob.y + (dy / dist) * gob.speed;

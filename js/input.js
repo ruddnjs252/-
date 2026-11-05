@@ -303,11 +303,13 @@
         canvas.addEventListener("touchstart", (e) => {
             if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
             if (gameState !== "playing") return;
+            if (isPracticeRoom()) e.preventDefault();
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const t = e.changedTouches[i];
+                if (isPracticeRoom() && t.clientX < window.innerWidth / 2) continue;
                 handleCanvasInteraction(t.clientX, t.clientY, false);
             }
-        }, { passive: true });
+        }, { passive: false });
 
         // [MOD-016-3: 모바일 터치 패드 초기화]
         (function initVirtualPad() {
@@ -330,7 +332,7 @@
 
             window.addEventListener("touchstart", (e) => {
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return; 
-                if (gameState !== "playing" || e.target.closest(".vpad-btn, #quick-slot-wrapper")) return;
+                if (gameState !== "playing" || e.target.closest(".vpad-btn, #quick-slot-wrapper, #practicePanel")) return;
                 for (let i = 0; i < e.changedTouches.length; i++) {
                     let t = e.changedTouches[i];
                     if (t.clientX < window.innerWidth / 2 && touchId === null) {
@@ -368,8 +370,13 @@
                             let screenPx = player.x + player.width/2 - camera.x;
                             let screenPy = player.y + player.height/2 - camera.y;
                             
-                            mouseX = screenPx + Math.cos(moveAngle) * 120;
-                            mouseY = screenPy + Math.sin(moveAngle) * 120;
+                            if (isPracticeRoom()) {
+                                mouseX = (player.x - camera.x) * cameraZoom + Math.cos(moveAngle) * 120;
+                                mouseY = (player.y - camera.y) * cameraZoom + Math.sin(moveAngle) * 120;
+                            } else {
+                                mouseX = screenPx + Math.cos(moveAngle) * 120;
+                                mouseY = screenPy + Math.sin(moveAngle) * 120;
+                            }
                         }
                     }
                 }
@@ -389,11 +396,32 @@
 
             if(btnAtk) btnAtk.addEventListener("touchstart", (e) => { 
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
+                if (isPracticeRoom()) {
+                    e.preventDefault();
+                    const rect=canvas.getBoundingClientRect();
+                    handleCanvasInteraction(rect.left+mouseX*rect.width/canvas.width,rect.top+mouseY*rect.height/canvas.height,false);
+                    return;
+                }
                 e.preventDefault(); canvas.dispatchEvent(new MouseEvent("mousedown", { button: 0 })); 
+            });
+            if(btnAtk) btnAtk.addEventListener("touchend", () => {
+                if(isPracticeRoom()) window.dispatchEvent(new MouseEvent("mouseup",{button:0}));
+            });
+            if(btnAtk) btnAtk.addEventListener("touchcancel", () => {
+                if(isPracticeRoom()) cancelBowCharging();
             });
             if(btnSkill) btnSkill.addEventListener("touchstart", (e) => { 
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
+                if(isPracticeRoom()) {
+                    e.preventDefault();isRightMouseDown=true;
+                    const rect=canvas.getBoundingClientRect();
+                    handleCanvasInteraction(rect.left+mouseX*rect.width/canvas.width,rect.top+mouseY*rect.height/canvas.height,true);
+                    return;
+                }
                 e.preventDefault(); canvas.dispatchEvent(new MouseEvent("mousedown", { button: 2 })); 
+            });
+            if(btnSkill) for(const eventName of ["touchend","touchcancel"]) btnSkill.addEventListener(eventName,()=>{
+                if(isPracticeRoom()) window.dispatchEvent(new MouseEvent("mouseup",{button:2}));
             });
             if(btnR) btnR.addEventListener("touchstart", (e) => { 
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;

@@ -114,6 +114,7 @@ window.spawnDungeonChests = spawnDungeonChests;
 
 // 데스 스크린에서 '길드에서 부활하기' 클릭 시
 function respawn() {
+    if (isPracticeRoom()) { resetPracticePlayer(); return; }
     resetPlayerJump();
     player.currentHp = player.maxHp;
     player.currentStamina = player.maxStamina;
@@ -196,6 +197,7 @@ function dismissDolpha() {
 
 // 매 프레임 실행되는 돌프하 추종 및 전투 AI 루프
 function updateDolphaAI() {
+    if (isPracticeRoom()) return;
     if (typeof dolpha === "undefined") return;
 
     if (dolpha.attackCooldown > 0) dolpha.attackCooldown--;

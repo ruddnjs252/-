@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { checkLobby } from './lobby-checks.mjs';
 import { checkTitleTransition } from './title-transition-checks.mjs';
 import { checkPlayerMotion } from './player-motion-checks.mjs';
+import { checkPracticeRoom } from './practice-checks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'utu-title-check-'));
@@ -20,6 +21,7 @@ const musicIntegration = process.argv.includes('--music-integration');
 const lobbyOnly = process.argv.includes('--lobby');
 const titleOnly = process.argv.includes('--title-transition');
 const playerOnly = process.argv.includes('--player-motion');
+const practiceOnly = process.argv.includes('--practice');
 const server = http.createServer((request, response) => {
     const requested = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     if (musicOnly && requested === '/index.html') {
@@ -69,7 +71,7 @@ const deadline = setTimeout(() => {
     console.error('브라우저 검사 시간 초과');
     browser?.kill();
     process.exit(1);
-}, lobbyOnly ? 180000 : 90000);
+}, lobbyOnly || practiceOnly ? 180000 : 90000);
 
 try {
     browser = spawn(chromePath, [
@@ -144,12 +146,12 @@ try {
             if ((location.search.includes('fallback') || ${musicIntegration} || ${lobbyOnly}) && /^webgl/.test(type)) return null;
             return originalContext.call(this, type, ...args);
         };
-        if (${playerOnly}) {
+        if (${playerOnly} || ${practiceOnly}) {
             // 검사용 가상 시계로 프레임을 직접 진행해 공중 자세를 정확하게 확인합니다.
             window.__motionOriginalRAF = window.requestAnimationFrame.bind(window);
             window.requestAnimationFrame = () => 0;
         }
-        if (${lobbyOnly} || ${titleOnly} || ${playerOnly}) {
+        if (${lobbyOnly} || ${titleOnly} || ${playerOnly} || ${practiceOnly}) {
             const originalPlay = HTMLMediaElement.prototype.play;
             HTMLMediaElement.prototype.play = function() {
                 if (this instanceof HTMLAudioElement) return Promise.reject(new DOMException('검사 중 음악 출력 생략', 'NotAllowedError'));
@@ -160,7 +162,17 @@ try {
     console.log('실제 타이틀 페이지 로딩');
     await navigate(url);
     await until(`typeof introMusic !== 'undefined' && document.getElementById('titleBackgroundVideo').readyState >= 2`);
-    if (playerOnly) {
+    if (practiceOnly) {
+        const screenshots=[];
+        const capture=async name=>{
+            const result=await send('Page.captureScreenshot',{format:'png'});
+            const target=path.join(temporary,name+'.png');
+            fs.writeFileSync(target,Buffer.from(result.data,'base64'));screenshots.push(target);
+        };
+        const result=await checkPracticeRoom({send,evaluate,until,capture:process.argv.includes('--screenshot')?capture:null});
+        assert.deepEqual(exceptions, [], '브라우저에서 처리되지 않은 오류가 발생했습니다.');
+        console.log(JSON.stringify({result:'연습장 검사 통과',...result,screenshots}));
+    } else if (playerOnly) {
         const screenshots = [];
         const capture = async name => {
             const result = await send('Page.captureScreenshot', { format: 'png' });
