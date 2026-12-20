@@ -554,13 +554,16 @@ function executeAimingSkill() {
 }
 
 // [MOD-015-4: 타격 및 경험치/레벨업 로직]
-function applyDamageToGoblin(dmg, targetGob) {
+function applyDamageToGoblin(dmg, targetGob, hitOptions = {}) {
     let gob = targetGob || getCombatEnemies()[0];
     if (!gob || !gob.active) return;
-    if (gob.practice) { damagePracticeMonster(dmg, gob); return; }
+    if (gob.practice) { damagePracticeMonster(dmg, gob, hitOptions); return; }
 
     gob.hp -= dmg;
     addFloatingText(gob.x, gob.y - gob.size, dmg, "orange"); // 딜 캐치 텍스트
+    if (gob.hp > 0 && typeof triggerGoblinHitVisual === "function") {
+        triggerGoblinHitVisual(gob, hitOptions);
+    }
     
     // 고블린 체력 소진 시 미로 통로 랜덤 위치에 리스폰 및 경험치 처리
     if (gob.hp <= 0) {

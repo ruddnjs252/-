@@ -42,10 +42,10 @@
                 if (player.jump) return;
                 if (targetedFieldItem) {
                     pickupFieldItem(targetedFieldItem);
-                } else if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && Array.isArray(MAP_DATA.dungeon.chests)) {
+                } else if (typeof getCurrentLootChests === "function") {
                     const pCenterX = player.x + player.width / 2;
                     const pCenterY = player.y + player.height / 2;
-                    const nearChest = MAP_DATA.dungeon.chests.find(ch => !ch.opened && Math.hypot((ch.x + ch.w/2) - pCenterX, (ch.y + ch.h/2) - pCenterY) < 100);
+                    const nearChest = getCurrentLootChests().find(ch => Math.hypot((ch.x + ch.w/2) - pCenterX, (ch.y + ch.h/2) - pCenterY) < 100);
                     if (nearChest && typeof openDungeonChest === "function") {
                         openDungeonChest(nearChest);
                     }
@@ -112,6 +112,30 @@
 
         // [MOD-016-2: 마우스 상태 및 상호작용/전투 처리]
         let isRightMouseDown = false;
+        const TARGET_SELECT_RANGE = 360;
+
+        function selectClosestMonsterTarget() {
+            if (typeof getCombatEnemies !== "function") return false;
+            const pCenterX = player.x + player.width / 2;
+            const pCenterY = player.y + player.height / 2;
+            let closest = null;
+            let closestDistance = TARGET_SELECT_RANGE;
+            for (const monster of getCombatEnemies()) {
+                if (!monster?.active || monster.hp <= 0) continue;
+                if (typeof isMonsterVisibleToPlayer === "function" && !isMonsterVisibleToPlayer(monster, player.x, player.y)) continue;
+                const distance = Math.hypot(monster.x - pCenterX, monster.y - pCenterY);
+                if (distance <= closestDistance) {
+                    closest = monster;
+                    closestDistance = distance;
+                }
+            }
+            if (!closest) return false;
+            player.lockedTarget = closest;
+            if (typeof addFloatingText === "function") {
+                addFloatingText(closest.x, closest.y - closest.size - 12, "타깃", "#ff5555");
+            }
+            return true;
+        }
 
         canvas.addEventListener("mousemove", (e) => {
             const rect = canvas.getBoundingClientRect();
@@ -139,21 +163,15 @@
             const pCenterX = player.x + player.width / 2;
             const pCenterY = player.y + player.height / 2;
 
-            // 1) 우클릭 누름 -> 퀵슬롯 스킬 사용 준비(조준)
+            // 1) 우클릭 누름 -> 가까운 몬스터를 타깃으로 선택
             if (isRightClick) { 
                 if (typeof cancelBowCharging === "function") cancelBowCharging();
-                aimCurrentQuickSlot(); 
+                player.aimingSkill = null;
+                selectClosestMonsterTarget();
                 return true; 
             }
 
-            // 2) 우클릭이 눌린 상태에서 좌클릭이 눌린 경우 -> 스킬 사용!
-            if (isRightMouseDown && player.aimingSkill) { 
-                if (typeof cancelBowCharging === "function") cancelBowCharging();
-                executeAimingSkill(); 
-                return true; 
-            }
-
-            // 3) 일반 좌클릭 시: 맵 상호작용(아이템, 상자, NPC, 포탈) 우선 검사
+            // 2) 일반 좌클릭 시: 맵 상호작용(아이템, 상자, NPC, 포탈) 우선 검사
             if (targetedFieldItem) {
                 let distToItem = Math.hypot(wMouseX - targetedFieldItem.x, wMouseY - targetedFieldItem.y);
                 if (distToItem < 45) { 
@@ -223,9 +241,10 @@
                         }
                     }
                 }
-                // 던전 보물 상자 클릭 판정
-                if (Array.isArray(MAP_DATA.dungeon.chests)) {
-                    for (const ch of MAP_DATA.dungeon.chests) {
+            }
+                // 던전과 연습장의 보물 상자 클릭 판정
+                if (typeof getCurrentLootChests === "function") {
+                    for (const ch of getCurrentLootChests()) {
                         if (wMouseX >= ch.x - 5 && wMouseX <= ch.x + ch.w + 5 && wMouseY >= ch.y - 5 && wMouseY <= ch.y + ch.h + 5) {
                             if (Math.hypot((ch.x + ch.w / 2) - pCenterX, (ch.y + ch.h / 2) - pCenterY) < 110) {
                                 if (typeof openDungeonChest === "function") {
@@ -241,8 +260,6 @@
                         }
                     }
                 }
-            }
-
             // 5) 활을 들고 있다면 차징 시작, 아니면 일반 근접 기본 공격 실행
             const wpn = player.equipment?.mainWeapon;
             const isBow = wpn && (wpn.baseId === "bow_basic" || (typeof ITEM_DB !== "undefined" && ITEM_DB[wpn.baseId]?.weaponType === "bow"));
@@ -270,7 +287,7 @@
             }
         });
 
-        // 마우스 버튼 해제 시 처리 (좌클릭: 활 발사 / 우클릭: 조준 취소)
+        // 마우스 버튼 해제 시 처리 (좌클릭: 활 발사)
         window.addEventListener("mouseup", (e) => {
             if (e.button === 0) {
                 if (typeof isBowCharging !== "undefined" && isBowCharging) {
@@ -283,9 +300,7 @@
                 }
             } else if (e.button === 2) {
                 isRightMouseDown = false;
-                if (player && player.aimingSkill) {
-                    player.aimingSkill = null;
-                }
+                player.lockedTarget = null;
             }
         });
 
@@ -293,6 +308,7 @@
         window.addEventListener("blur", () => {
             keys = {};
             isRightMouseDown = false;
+            player.lockedTarget = null;
             if (typeof cancelBowCharging === "function") cancelBowCharging();
             if (player && player.aimingSkill) {
                 player.aimingSkill = null;
@@ -412,16 +428,14 @@
             });
             if(btnSkill) btnSkill.addEventListener("touchstart", (e) => { 
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
-                if(isPracticeRoom()) {
-                    e.preventDefault();isRightMouseDown=true;
-                    const rect=canvas.getBoundingClientRect();
-                    handleCanvasInteraction(rect.left+mouseX*rect.width/canvas.width,rect.top+mouseY*rect.height/canvas.height,true);
-                    return;
-                }
-                e.preventDefault(); canvas.dispatchEvent(new MouseEvent("mousedown", { button: 2 })); 
+                e.preventDefault();
+                isRightMouseDown = true;
+                if (typeof cancelBowCharging === "function") cancelBowCharging();
+                aimCurrentQuickSlot();
             });
             if(btnSkill) for(const eventName of ["touchend","touchcancel"]) btnSkill.addEventListener(eventName,()=>{
-                if(isPracticeRoom()) window.dispatchEvent(new MouseEvent("mouseup",{button:2}));
+                isRightMouseDown = false;
+                if (player && player.aimingSkill) player.aimingSkill = null;
             });
             if(btnR) btnR.addEventListener("touchstart", (e) => { 
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;

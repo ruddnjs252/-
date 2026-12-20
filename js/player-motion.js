@@ -16,9 +16,38 @@ function getPlayerFacing(x, y) {
     return PLAYER_DIRECTIONS[(sector + 8) % 8];
 }
 
+function getPlayerFacingAngle(facing) {
+    const index = PLAYER_DIRECTIONS.indexOf(facing);
+    return (index < 0 ? 2 : index > 4 ? index - 8 : index) * Math.PI / 4;
+}
+
 function resetPlayerJump() {
     player.jump = null;
     player.walkTimer = 0;
+    // 사망·맵 이동 등 중단을 정상 착지로 처리하지 않습니다.
+    player.lastLanding = null;
+}
+
+function getPlayerAirState() {
+    const jump = player.jump;
+    if (!jump) return { airborne: false, height: 0, airTimeMs: 0, jumpsUsed: 0, phase: "grounded", progress: 0 };
+    const progress = Math.max(0, Math.min(1, jump.elapsed / PLAYER_JUMP.duration));
+    return {
+        airborne: progress < 1,
+        height: 4 * PLAYER_JUMP.height * progress * (1 - progress),
+        airTimeMs: jump.airTimeMs ?? jump.elapsed,
+        jumpsUsed: jump.jumpsUsed ?? 1,
+        phase: progress >= 1 ? "grounded" : progress < 0.5 ? "rising" : progress > 0.5 ? "falling" : "apex",
+        progress
+    };
+}
+
+function isPlayerAirborne() { return getPlayerAirState().airborne; }
+
+function consumePlayerLandingEvent() {
+    const landing = player.lastLanding;
+    player.lastLanding = null;
+    return landing;
 }
 
 function startPlayerJump() {
@@ -30,7 +59,8 @@ function startPlayerJump() {
     player.moveDirX = x;
     player.moveDirY = y;
     player.facing = getPlayerFacing(x, y);
-    player.jump = { elapsed: 0, x, y, facing: player.facing, blocked: false };
+    player.jump = { elapsed: 0, airTimeMs: 0, jumpsUsed: 1, x, y, facing: player.facing, blocked: false };
+    player.lastLanding = null;
     player.walkTimer = 0;
     player.sprintTimer = 0;
     player.aimingSkill = null;
@@ -40,10 +70,12 @@ function startPlayerJump() {
 
 function advancePlayerJump(milliseconds) {
     const jump = player.jump;
+    if (!jump) return { x: player.x, y: player.y };
     const elapsed = jump.elapsed + Math.max(0, milliseconds);
     // 소수점 프레임 시간이 누적되어도 마지막 자세를 한 프레임 더 붙잡지 않습니다.
     const nextTime = PLAYER_JUMP.duration - elapsed < 0.000001 ? PLAYER_JUMP.duration : elapsed;
-    const distance = (nextTime - jump.elapsed) / PLAYER_JUMP.duration * PLAYER_JUMP.distance;
+    const stepTime = nextTime - jump.elapsed;
+    const distance = stepTime / PLAYER_JUMP.duration * PLAYER_JUMP.distance;
     const radius = player.width / 2;
     // 얇은 벽도 건너뛰지 않도록 한 번에 최대 4px씩 충돌을 확인합니다.
     const steps = Math.max(1, Math.ceil(distance / 4));
@@ -61,10 +93,19 @@ function advancePlayerJump(milliseconds) {
             y = nextY;
         }
     }
+    // 단계별 점프 시간과 연속 체공 누적 시간은 분리합니다.
+    jump.airTimeMs = (jump.airTimeMs ?? jump.elapsed) + stepTime;
+    jump.jumpsUsed ??= 1;
     jump.elapsed = nextTime;
     player.facing = jump.facing;
     player.walkTimer = 0;
-    if (nextTime === PLAYER_JUMP.duration) resetPlayerJump();
+    if (nextTime === PLAYER_JUMP.duration) {
+        const landing = Object.freeze({ sequence: (player.landingSequence || 0) + 1, x, y,
+            airTimeMs: jump.airTimeMs, jumpsUsed: jump.jumpsUsed });
+        resetPlayerJump();
+        player.landingSequence = landing.sequence;
+        player.lastLanding = landing;
+    }
     return { x, y };
 }
 
@@ -81,12 +122,13 @@ function getPlayerPose() {
         const bounce = player.walkTimer > 0 ? Math.abs(Math.sin(player.walkTimer)) * 5 : 0;
         return { facing: player.facing, height: bounce, rotation: 0, scaleY: 1, airborne: false };
     }
-    const progress = player.jump.elapsed / PLAYER_JUMP.duration;
+    const airState = getPlayerAirState();
+    const progress = airState.progress;
     const phase = progress * Math.PI * 2;
     const pose = {
         facing: player.jump.facing,
-        height: 4 * PLAYER_JUMP.height * progress * (1 - progress),
-        rotation: 0, scaleY: 1, airborne: true
+        height: airState.height,
+        rotation: 0, scaleY: 1, airborne: airState.airborne
     };
     if (pose.facing === "up" || pose.facing === "down") {
         // 세로 방향 덤블링은 앞·뒤를 바꾸며 수평축을 중심으로 한 바퀴 구릅니다.
@@ -120,19 +162,21 @@ function getPlayerHandOffset(facing) {
 }
 
 function getPlayerSprite(facing) {
+    const sprites = typeof practiceState !== "undefined" && practiceState.active && practiceState.characterSprites
+        ? practiceState.characterSprites : playerSprites;
     const mapping = {
         down: ["down", false], up: ["up", false],
-        left: ["side", false], right: ["side", true],
+        left: ["side", true], right: ["side", false],
         upRight: ["upRight", false], upLeft: ["upRight", true],
         downRight: ["downRight", false], downLeft: ["downRight", true]
     };
     let [key, mirror] = mapping[facing] || mapping.down;
-    if (!playerSprites[key].naturalWidth) {
+    if (!sprites[key].naturalWidth) {
         key = facing.startsWith("up") ? "up" : "down";
         mirror = false;
     }
-    const image = playerSprites[key];
-    const bounds = playerSprites.bounds[key] || { x: 0, y: 0, width: image.naturalWidth, height: image.naturalHeight };
+    const image = sprites[key];
+    const bounds = sprites.bounds[key] || { x: 0, y: 0, width: image.naturalWidth, height: image.naturalHeight };
     return { image, bounds, mirror };
 }
 
@@ -175,10 +219,10 @@ function measurePlayerSprite(image) {
 }
 
 const playerSpriteSources = {
-    down: "assets/player/player_down.png", up: "assets/player/player_up.png",
-    side: "assets/player/player_side_static.png",
-    upRight: "assets/player/player_diagonal_up_right.png",
-    downRight: "assets/player/player_diagonal_down_right.png"
+    down: "assets/player/green-original/down.png", up: "assets/player/green-original/up.png",
+    side: "assets/player/green-original/right.png",
+    upRight: "assets/player/green-original/up-right.png",
+    downRight: "assets/player/green-original/down-right.png"
 };
 let playerSpritesSettled = 0;
 for (const [key, source] of Object.entries(playerSpriteSources)) {

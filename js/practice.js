@@ -1,7 +1,87 @@
 // 연습 중에는 원본이 아닌 사본을 사용하며, 퇴장 시 원본 참조를 돌려놓습니다.
-const practiceState = { active: false, snapshot: null, ai: false, level: 1, collapsed: false, view: null, socket: null, weapons: {}, respawn: 0, session: 0 };
+const practiceState = { active: false, snapshot: null, ai: false, level: 1, collapsed: false, zoom: 50, vision: false, view: null, socket: null, weapons: {}, respawn: 0, session: 0, character: "green", characterSprites: null, characterLoading: null, characterError: false, characterRequest: 0 };
+const PRACTICE_CHARACTERS = {
+    green: { name: "녹색", folder: "green-original" },
+    red: { name: "빨강", folder: "character-red" },
+    blue: { name: "파랑", folder: "character-blue" },
+    white: { name: "하얀색", folder: "character-white" },
+    gray: { name: "회색", folder: "character-gray" }
+};
+const practiceCharacterCache = new Map();
+
+function loadPracticeCharacter(id) {
+    if (id === "green") return Promise.resolve(null);
+    if (practiceCharacterCache.has(id)) return practiceCharacterCache.get(id);
+    const folder = PRACTICE_CHARACTERS[id]?.folder;
+    if (!folder) return Promise.reject(new Error("알 수 없는 캐릭터"));
+    const set = { bounds: {} };
+    const files = { down: "down", up: "up", side: "right", downRight: "down-right", upRight: "up-right" };
+    const promise = Promise.all(Object.entries(files).map(([key, name]) => new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => {
+            if (!image.naturalWidth || !image.naturalHeight) { reject(new Error("빈 이미지")); return; }
+            set[key] = image;
+            set.bounds[key] = measurePlayerSprite(image);
+            resolve();
+        };
+        image.onerror = () => reject(new Error("이미지를 불러오지 못했습니다."));
+        image.src = `assets/player/${folder}/${name}.png`;
+    }))).then(() => set).catch(error => { practiceCharacterCache.delete(id); throw error; });
+    practiceCharacterCache.set(id, promise);
+    return promise;
+}
+
+async function choosePracticeCharacter(id) {
+    if (!isPracticeRoom() || !PRACTICE_CHARACTERS[id]) return;
+    const request = ++practiceState.characterRequest;
+    const session = practiceState.session;
+    practiceState.characterLoading = id;
+    practiceState.characterError = false;
+    renderPracticeMenu();
+    try {
+        const sprites = await loadPracticeCharacter(id);
+        if (!isPracticeRoom() || practiceState.session !== session || practiceState.characterRequest !== request) return;
+        practiceState.characterSprites = sprites;
+        practiceState.character = id;
+    } catch {
+        if (!isPracticeRoom() || practiceState.session !== session || practiceState.characterRequest !== request) return;
+        practiceState.characterError = true;
+    }
+    if (!isPracticeRoom() || practiceState.session !== session || practiceState.characterRequest !== request) return;
+    practiceState.characterLoading = null;
+    renderPracticeMenu();
+}
 
 function isPracticeRoom() { return practiceState.active && currentMap === "practice"; }
+
+const lootChestSprites = { closed: new Image(), open: new Image() };
+lootChestSprites.closed.src = "assets/chest/closed.png";
+lootChestSprites.open.src = "assets/chest/open.png";
+
+function getCurrentLootChests() {
+    if (isPracticeRoom()) return [MAP_DATA.practice.chest];
+    if (currentMap === "dungeon") return MAP_DATA.dungeon.chests || [];
+    return [];
+}
+
+function drawLootChest(context, chest) {
+    const image = chest.opened ? lootChestSprites.open : lootChestSprites.closed;
+    context.save();
+    context.imageSmoothingEnabled = false;
+    if (image.complete && image.naturalWidth) {
+        // 투명 여백을 제외해 두 원본의 상자 본체 높이를 맞춥니다.
+        if (chest.opened) context.drawImage(image, 95, 329, 1009, 653, chest.x - 6, chest.y, 56, chest.h);
+        else context.drawImage(image, 64, 112, 408, 296, chest.x - 6, chest.y, 50, chest.h);
+    } else {
+        context.fillStyle = chest.opened ? "#75452c" : "#a96b3b";
+        context.fillRect(chest.x, chest.y, chest.w, chest.h);
+    }
+    context.fillStyle = chest.opened ? "#eee" : "#fff3c0";
+    context.font = "bold 11px sans-serif";
+    context.textAlign = "center";
+    context.fillText(chest.opened ? "열린 상자 [클릭/F]" : "보물상자 [클릭/F]", chest.x + chest.w / 2, chest.y - 6);
+    context.restore();
+}
 
 function getCombatEnemies() {
     if (isPracticeRoom()) return MAP_DATA.practice.goblins;
@@ -48,10 +128,19 @@ function enterPracticeRoom() {
     practiceState.ai = false;
     practiceState.level = 1;
     practiceState.collapsed = false;
+    practiceState.zoom = 50;
+    practiceState.vision = false;
+    practiceState.character = "green";
+    practiceState.characterSprites = null;
+    practiceState.characterLoading = null;
+    practiceState.characterError = false;
+    practiceState.characterRequest++;
     practiceState.view = null;
     practiceState.socket = null;
     practiceState.weapons = {};
     currentMap = "practice";
+    MAP_DATA.practice.chest.opened = false;
+    MAP_DATA.practice.chest.contents = null;
     gameState = "playing";
     clearPracticeActions();
     updatePlayerTotalStats();
@@ -87,6 +176,9 @@ function exitPracticeRoom() {
     camera = saved.camera; cameraZoom = saved.zoom; window.cameraZoom = cameraZoom;
     currentMap = saved.currentMap;
     practiceState.active = false;
+    practiceState.characterRequest++;
+    practiceState.characterSprites = null;
+    practiceState.characterLoading = null;
     practiceState.snapshot = null;
     practiceState.weapons = {};
     MAP_DATA.practice.goblins = [];
@@ -124,10 +216,13 @@ function spawnPracticeMonster(level = practiceState.level) {
         speed: 0.65 + (level - 1) * 0.08, damage: 2, expReward: 0, active: true, attackWait: 0 }];
 }
 
-function damagePracticeMonster(damage, monster) {
+function damagePracticeMonster(damage, monster, hitOptions = {}) {
     if (!isPracticeRoom() || !MAP_DATA.practice.goblins.includes(monster) || !monster.active) return;
     monster.hp = Math.max(0, monster.hp - damage);
     addFloatingText(monster.x, monster.y - monster.size, damage, "orange");
+    if (monster.hp > 0 && typeof triggerGoblinHitVisual === "function") {
+        triggerGoblinHitVisual(monster, hitOptions);
+    }
     if (monster.hp === 0) {
         monster.active = false;
         practiceState.respawn = 1200;
@@ -195,7 +290,7 @@ function updatePracticeRoom(milliseconds) {
             const x=monster.x+dx/length*speed,y=monster.y+dy/length*speed;
             if(!checkObstacleCollision(x-monster.size/2,y-monster.size/2,monster.size,monster.size)) {monster.x=x;monster.y=y;}
         }
-    } else if(monster.attackWait===0) {
+    } else if(monster.attackWait===0 && !isPlayerAirborne()) {
         player.currentHp=Math.max(0,player.currentHp-monster.damage);
         monster.attackWait=900;
         addFloatingText(player.x,player.y-20,monster.damage,"red");
@@ -207,10 +302,18 @@ function updatePracticeCamera() {
     const panel=practicePanel.getBoundingClientRect();
     const width=Math.max(100,canvas.width-panel.width-36);
     const height=Math.max(100,canvas.height-90-Math.min(170,canvas.height*.24));
-    cameraZoom=Math.min(width/room.w,height/room.h);
+    const fitZoom=Math.min(width/room.w,height/room.h);
+    cameraZoom=fitZoom*(1+2*practiceState.zoom/100);
     window.cameraZoom=cameraZoom;
-    camera.x=room.x-(12+(width-room.w*cameraZoom)/2)/cameraZoom;
-    camera.y=room.y-(90+(height-room.h*cameraZoom)/2)/cameraZoom;
+    // 전체 방보다 화면이 넓으면 방을 가운데에 두고, 확대 중에는 방 경계 안에서 플레이어를 추적한다.
+    function follow(value, start, size, inset, extent) {
+        const min=start-inset/cameraZoom;
+        const max=start+size-(inset+extent)/cameraZoom;
+        if (min>max) return (min+max)/2;
+        return Math.max(min,Math.min(max,value-(inset+extent/2)/cameraZoom));
+    }
+    camera.x=follow(player.x,room.x,room.w,12,width);
+    camera.y=follow(player.y,room.y,room.h,90,height);
 }
 
 function drawPracticeWorld(context) {
@@ -233,6 +336,7 @@ function drawPracticeWorld(context) {
     const target=MAP_DATA.practice.monsterSpawn;
     context.beginPath();context.moveTo(target.x,target.y-23);context.lineTo(target.x-25,target.y+19);context.lineTo(target.x+25,target.y+19);context.closePath();
     context.strokeStyle="#d6f3b7";context.lineWidth=2;context.stroke();
+    drawLootChest(context, MAP_DATA.practice.chest);
     context.restore();
 }
 
@@ -262,10 +366,24 @@ function applyPracticeEnchant(index, baseId) {
     if(!practiceCanConfigure() || !getPracticeEnchantChoices(index).includes(baseId)) return false;
     const weapon=player.equipment.mainWeapon;
     if(!weapon.sockets) weapon.sockets=Array(ITEM_DB[weapon.baseId].maxSockets||0).fill(null);
-    weapon.sockets[index]={baseId,level:1};
+    const current=getPracticeSocketInfo(weapon.sockets[index]);
+    const effect=ITEM_DB[baseId].enchantEffect;
+    const same=current.baseId===baseId;
+    // 같은 수치형 인챈트는 강화하고, 종류를 바꿀 때만 1레벨로 장착합니다.
+    if(same && (!effect?.stat || !Number.isFinite(effect.value))) return false;
+    const level=same?current.level+1:1;
+    if(!Number.isSafeInteger(level)) return false;
+    weapon.sockets[index]={baseId,level};
     practiceState.socket=null;
     updatePlayerTotalStats();renderEquipSlotsUI();renderPracticeMenu();
     return true;
+}
+
+function getPracticeSocketInfo(socket) {
+    return {
+        baseId:typeof socket==="string"?socket:socket?.baseId,
+        level:Number.isSafeInteger(socket?.level)&&socket.level>0?socket.level:1
+    };
 }
 
 function openPracticeEnchantSocket(index) {
@@ -282,8 +400,12 @@ practicePanel.innerHTML=`<div class="practice-sidebar">
     <button type="button" id="practiceToggle" data-action="collapse" aria-expanded="true">접기 ››</button>
     <h2 class="practice-title">연습장</h2>
     <button type="button" id="practiceAi" data-action="ai" aria-pressed="false">몬스터 AI: 꺼짐</button>
+    <button type="button" id="practiceVision" data-action="vision" aria-pressed="false">60도 시야각: 꺼짐</button>
+    <button type="button" id="practiceCharacters" data-action="characters" aria-expanded="false">‹ 캐릭터 선택</button>
     <button type="button" id="practiceMonsters" data-action="monsters" aria-expanded="false">‹ 몬스터 선택</button>
     <button type="button" id="practiceWeapons" data-action="weapons" aria-expanded="false">‹ 무기 선택</button>
+    <label class="practice-zoom" for="practiceZoom"><span>카메라 줌 <output id="practiceZoomValue" for="practiceZoom">50</output></span>
+        <input id="practiceZoom" type="range" min="0" max="100" step="1" value="50"></label>
     <p class="practice-hint">무기와 두루마리를 자유롭게 시험하세요.<br>나가면 입장 전 상태로 돌아갑니다.</p>
     <p id="practiceStatus" role="status" aria-live="polite"></p>
     <button type="button" id="practiceExit" data-action="exit">나가기</button>
@@ -291,7 +413,14 @@ practicePanel.innerHTML=`<div class="practice-sidebar">
 document.body.appendChild(practicePanel);
 practicePanel.addEventListener("pointerdown",event=>event.stopPropagation());
 practicePanel.addEventListener("touchstart",event=>event.stopPropagation(),{passive:true});
-practicePanel.addEventListener("keydown",event=>{if(event.code==="Space" || event.key==="Enter") event.stopPropagation();});
+practicePanel.addEventListener("keydown",event=>{if(event.target.id==="practiceZoom" || event.code==="Space" || event.key==="Enter") event.stopPropagation();});
+practicePanel.addEventListener("keyup",event=>{if(event.target.id==="practiceZoom") event.stopPropagation();});
+practicePanel.addEventListener("input",event=>{
+    if (event.target.id!=="practiceZoom" || !isPracticeRoom()) return;
+    practiceState.zoom=Math.max(0,Math.min(100,Number(event.target.value)||0));
+    document.getElementById("practiceZoomValue").value=String(practiceState.zoom);
+    updatePracticeCamera();
+});
 practicePanel.addEventListener("click",event=>{
     const button=event.target.closest("button");
     if(!button || !isPracticeRoom()) return;
@@ -299,7 +428,9 @@ practicePanel.addEventListener("click",event=>{
     if(action==="exit") {exitPracticeRoom();return;}
     if(action==="collapse") {practiceState.collapsed=!practiceState.collapsed;practiceState.view=null;}
     else if(action==="ai") practiceState.ai=!practiceState.ai;
-    else if(action==="monsters" || action==="weapons") {practiceState.view=practiceState.view===action?null:action;practiceState.socket=null;}
+    else if(action==="vision") practiceState.vision=!practiceState.vision;
+    else if(action==="monsters" || action==="weapons" || action==="characters") {practiceState.view=practiceState.view===action?null:action;practiceState.socket=null;}
+    else if(action==="character") {choosePracticeCharacter(button.dataset.id);return;}
     else if(action==="monster" && practiceCanConfigure()) spawnPracticeMonster(Number(button.dataset.level));
     else if(action==="weapon") choosePracticeWeapon(button.dataset.id);
     else if(action==="socket" && practiceCanConfigure()) practiceState.socket=Number(button.dataset.index);
@@ -309,22 +440,35 @@ practicePanel.addEventListener("click",event=>{
 
 function renderPracticeMenu() {
     practicePanel.classList.toggle("is-collapsed",practiceState.collapsed);
+    document.getElementById("practiceZoom").value=String(practiceState.zoom);
+    document.getElementById("practiceZoomValue").value=String(practiceState.zoom);
     const toggle=document.getElementById("practiceToggle");
     toggle.textContent=practiceState.collapsed?"‹‹":"접기 ››";toggle.setAttribute("aria-label",practiceState.collapsed?"연습장 메뉴 펼치기":"연습장 메뉴 접기");
     toggle.setAttribute("aria-expanded",String(!practiceState.collapsed));
     const ai=document.getElementById("practiceAi");ai.textContent=`몬스터 AI: ${practiceState.ai?"켜짐":"꺼짐"}`;ai.setAttribute("aria-pressed",String(practiceState.ai));
-    for(const name of ["monsters","weapons"]) document.getElementById(name==="monsters"?"practiceMonsters":"practiceWeapons").setAttribute("aria-expanded",String(practiceState.view===name));
+    const vision=document.getElementById("practiceVision");vision.textContent=`60도 시야각: ${practiceState.vision?"켜짐":"꺼짐"}`;vision.setAttribute("aria-pressed",String(practiceState.vision));
+    for(const [name,id] of [["monsters","practiceMonsters"],["weapons","practiceWeapons"],["characters","practiceCharacters"]]) document.getElementById(id).setAttribute("aria-expanded",String(practiceState.view===name));
     const weapon=player.equipment.mainWeapon;
-    document.getElementById("practiceStatus").textContent=`몬스터: 고블린 lv${practiceState.level}\n무기: ${weapon?ITEM_DB[weapon.baseId]?.name:"장착 안 함"}`;
+    document.getElementById("practiceStatus").textContent=`캐릭터: ${PRACTICE_CHARACTERS[practiceState.character].name}${practiceState.characterLoading?" (불러오는 중)":practiceState.characterError?" (불러오기 실패)":""}\n몬스터: 고블린 lv${practiceState.level}\n무기: ${weapon?ITEM_DB[weapon.baseId]?.name:"장착 안 함"}`;
     const flyout=document.getElementById("practiceFlyout");flyout.hidden=!practiceState.view||practiceState.collapsed;flyout.replaceChildren();
     if(flyout.hidden) return;
-    const heading=document.createElement("h3");heading.textContent=practiceState.view==="monsters"?"몬스터 선택":"무기 선택";flyout.append(heading);
+    const heading=document.createElement("h3");heading.textContent=practiceState.view==="characters"?"캐릭터 선택":practiceState.view==="monsters"?"몬스터 선택":"무기 선택";flyout.append(heading);
     const options=document.createElement("div");options.className="practice-options";flyout.append(options);
     const addButton=(parent,text,action,data={})=>{
         const button=document.createElement("button");button.type="button";button.textContent=text;button.dataset.action=action;
         Object.assign(button.dataset,data);parent.append(button);return button;
     };
-    if(practiceState.view==="monsters") {
+    if(practiceState.view==="characters") {
+        options.classList.add("practice-character-options");
+        for(const [id, character] of Object.entries(PRACTICE_CHARACTERS)) {
+            const button=addButton(options, "", "character", {id});
+            button.setAttribute("aria-current",String(practiceState.character===id));
+            const image=document.createElement("img");image.src=`assets/player/${character.folder}/down.png`;image.alt="";
+            const label=document.createElement("span");label.textContent=character.name+(practiceState.characterLoading===id?" · 불러오는 중":"");
+            button.append(image,label);
+        }
+        if(practiceState.characterError) {const error=document.createElement("p");error.textContent="이미지를 불러오지 못했습니다. 다시 선택해 주세요.";options.append(error);}
+    } else if(practiceState.view==="monsters") {
         for(const level of [1,2,3]) addButton(options,`고블린 lv${level}`,"monster",{level}).setAttribute("aria-current",String(level===practiceState.level));
     } else {
         for(const [id,item] of Object.entries(ITEM_DB)) if(item.type==="equip" && item.equipSlot==="mainWeapon") addButton(options,item.name,"weapon",{id}).setAttribute("aria-current",String(weapon?.baseId===id));
@@ -333,13 +477,29 @@ function renderPracticeMenu() {
         const count=ITEM_DB[weapon.baseId].maxSockets||0;
         if(!count) {sockets.textContent="이 무기는 소켓이 없습니다.";return;}
         for(let i=0;i<count;i++) {
-            const socket=weapon.sockets?.[i],id=typeof socket==="string"?socket:socket?.baseId;
-            addButton(sockets,`소켓 ${i+1}: ${id?ITEM_DB[id]?.name:"비어 있음"}`,"socket",{index:i});
+            const socket=getPracticeSocketInfo(weapon.sockets?.[i]);
+            addButton(sockets,`소켓 ${i+1}: ${socket.baseId?`${ITEM_DB[socket.baseId]?.name} Lv${socket.level}`:"비어 있음"}`,"socket",{index:i});
         }
         if(practiceState.socket!==null) {
             const list=document.createElement("div");list.className="practice-enchants";
-            const text=document.createElement("p");text.textContent="연습용 두루마리 · 소지품 소모 없음";list.append(text);
-            for(const id of getPracticeEnchantChoices(practiceState.socket)) addButton(list,ITEM_DB[id].name,"enchant",{id});
+            const current=getPracticeSocketInfo(weapon.sockets?.[practiceState.socket]);
+            const effect=ITEM_DB[current.baseId]?.enchantEffect;
+            const canUpgrade=!!effect?.stat&&Number.isFinite(effect.value);
+            const text=document.createElement("p");
+            text.textContent=`${current.baseId?"인챈트 강화·교체":"인챈트 선택"} · 소지품 소모 없음`;list.append(text);
+            if(current.baseId && canUpgrade) {
+                const statNames={hp:"체력",str:"힘",dex:"민첩",mana:"마나",stamina:"지구력",charm:"매력"};
+                const preview=document.createElement("p");preview.className="practice-upgrade-preview";
+                preview.textContent=`${ITEM_DB[current.baseId].name} Lv${current.level} → Lv${current.level+1} / ${statNames[effect.stat]||"능력치"} +${effect.value*current.level} → +${effect.value*(current.level+1)}`;
+                list.append(preview);
+            }
+            for(const id of getPracticeEnchantChoices(practiceState.socket)) {
+                const same=id===current.baseId;
+                const label=same?(canUpgrade?`강화하기: ${ITEM_DB[id].name} Lv${current.level} → Lv${current.level+1}`:`${ITEM_DB[id].name} (장착 중)`):
+                    (current.baseId?`${ITEM_DB[id].name}로 교체 (Lv1)`:ITEM_DB[id].name);
+                const button=addButton(list,label,"enchant",{id});
+                if(same && !canUpgrade) button.disabled=true;
+            }
             sockets.append(list);
         }
     }

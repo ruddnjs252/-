@@ -81,6 +81,8 @@ let player = {
     moveDirX: 0, moveDirY: 1, // 멈춰 있을 때도 마지막 이동 방향을 기억합니다.
     walkTimer: 0,
     jump: null,
+    landingSequence: 0,
+    lastLanding: null,
     x: 500, y: 500, width: 30, height: 30, color: "cyan", speed: 5, 
     stats: { hp: 3, str: 3, dex: 3, mana: 3, stamina: 3, charm: 3 }, 
     baseStats: { hp: 3, str: 3, dex: 3, mana: 3, stamina: 3, charm: 3 }, // <-- [핵심 수정] 한글 스탯명을 모두 영어로 통일!

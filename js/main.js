@@ -1,6 +1,128 @@
 // [MAIN: 메인 게임 루프 및 초기 킥오프]
 
 // [MOD-018: 메인 게임 루프 (60프레임 반복 렌더링)]
+        const VISION_DISTANCE = 600;
+        const VISION_HALF_ANGLE = Math.PI / 6;
+        const VISION_NEAR_RADIUS = 35;
+        function getVisionWalls() {
+            if (isPracticeRoom()) return [MAP_DATA.practice.barrier];
+            return currentMap === "dungeon" ? (MAP_DATA.dungeon.walls || []) : [];
+        }
+        // 광선과 직사각형 벽의 첫 교차 거리를 구한다.
+        function visionRayWallDistance(x, y, dx, dy, wall) {
+            let near = -Infinity, far = Infinity;
+            for (const [origin, direction, min, max] of [[x, dx, wall.x, wall.x + wall.w], [y, dy, wall.y, wall.y + wall.h]]) {
+                if (Math.abs(direction) < 1e-10) {
+                    if (origin < min || origin > max) return Infinity;
+                    continue;
+                }
+                const a = (min - origin) / direction, b = (max - origin) / direction;
+                near = Math.max(near, Math.min(a, b));
+                far = Math.min(far, Math.max(a, b));
+                if (near > far) return Infinity;
+            }
+            return far < 0 ? Infinity : Math.max(0, near);
+        }
+        function buildVisionPolygon(x, y, walls, radius) {
+            const angles = Array.from({ length: 64 }, (_, i) => i * Math.PI * 2 / 64);
+            for (const wall of walls) {
+                for (const [cx, cy] of [[wall.x, wall.y], [wall.x + wall.w, wall.y], [wall.x, wall.y + wall.h], [wall.x + wall.w, wall.y + wall.h]]) {
+                    const angle = Math.atan2(cy - y, cx - x);
+                    for (const offset of [-0.00001, 0, 0.00001]) angles.push((angle + offset + Math.PI * 2) % (Math.PI * 2));
+                }
+            }
+            angles.sort((a, b) => a - b);
+            return angles.map(angle => {
+                const dx = Math.cos(angle), dy = Math.sin(angle);
+                let distance = radius;
+                for (const wall of walls) distance = Math.min(distance, visionRayWallDistance(x, y, dx, dy, wall));
+                return { x: x + dx * distance, y: y + dy * distance };
+            });
+        }
+        function traceVisionPolygon(context, polygon) {
+            context.moveTo(polygon[0].x, polygon[0].y);
+            for (let i = 1; i < polygon.length; i++) context.lineTo(polygon[i].x, polygon[i].y);
+            context.closePath();
+        }
+        function getLockedMonsterTarget() {
+            const target = player.lockedTarget;
+            if (!target || typeof getCombatEnemies !== "function") return null;
+            if (target.active && target.hp > 0 && getCombatEnemies().includes(target)) return target;
+            player.lockedTarget = null;
+            return null;
+        }
+        function getVisionAimAngle(centerX, centerY) {
+            const target = getLockedMonsterTarget();
+            if (target) return Math.atan2(target.y - centerY, target.x - centerX);
+            return Math.atan2(player.moveDirY, player.moveDirX);
+        }
+        function isInsidePlayerVision(x, y, centerX, centerY) {
+            const dx = x - centerX, dy = y - centerY;
+            const distance = Math.hypot(dx, dy);
+            if (distance > 0 && getVisionWalls().some(wall => visionRayWallDistance(centerX, centerY, dx / distance, dy / distance, wall) < distance - 0.001)) return false;
+            if (distance <= VISION_NEAR_RADIUS) return true;
+            if (distance > VISION_DISTANCE) return false;
+            const angle = getVisionAimAngle(centerX, centerY);
+            return dx * Math.cos(angle) + dy * Math.sin(angle) >= distance * Math.cos(VISION_HALF_ANGLE);
+        }
+        function isMonsterVisibleToPlayer(monster, centerX, centerY) {
+            const visionEnabled = currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision);
+            if (!visionEnabled) return true;
+            const radius = monster.size / 2;
+            if (isInsidePlayerVision(monster.x, monster.y, centerX, centerY)) return true;
+            // 몬스터의 몸체 가장자리 중 한 점이라도 시야에 있으면 발견한 대상으로 처리한다.
+            for (let step = 0; step < 24; step++) {
+                const angle = step * Math.PI * 2 / 24;
+                if (isInsidePlayerVision(monster.x + Math.cos(angle) * radius, monster.y + Math.sin(angle) * radius, centerX, centerY)) return true;
+            }
+            return false;
+        }
+        const RIPPLE_STEP_DISTANCE = 12;
+        const RIPPLE_LIFETIME = 650;
+        function updateMonsterRipples(gob, distance, milliseconds, hidden, visionEnabled, running) {
+            if (!visionEnabled) {
+                gob.movementRipples = [];
+                gob.rippleWalking = false;
+                gob.rippleDistance = 0;
+                return;
+            }
+            if (!running) return;
+            const ripples = gob.movementRipples || (gob.movementRipples = []);
+            for (const ripple of ripples) ripple.age += milliseconds;
+            gob.movementRipples = ripples.filter(ripple => ripple.age < RIPPLE_LIFETIME);
+            if (!hidden || distance <= 0.001 || distance >= gob.size * 2) {
+                gob.rippleWalking = false;
+                gob.rippleDistance = 0;
+                return;
+            }
+            if (!gob.rippleWalking) {
+                gob.rippleWalking = true;
+                gob.rippleDistance = 0;
+                gob.movementRipples.push({ x: gob.x, y: gob.y + gob.size / 2, age: 0 });
+            } else {
+                gob.rippleDistance += distance;
+                if (gob.rippleDistance >= RIPPLE_STEP_DISTANCE) {
+                    gob.rippleDistance %= RIPPLE_STEP_DISTANCE;
+                    gob.movementRipples.push({ x: gob.x, y: gob.y + gob.size / 2, age: 0 });
+                }
+            }
+        }
+        function drawMonsterRipples(context, gob) {
+            for (const ripple of gob.movementRipples || []) {
+                const progress = ripple.age / RIPPLE_LIFETIME;
+                const radius = 8 + 28 * progress;
+                context.save();
+                context.globalAlpha = 0.6 * (1 - progress) ** 2;
+                context.strokeStyle = '#d4e9da';
+                context.lineWidth = 1.5;
+                context.beginPath();
+                context.ellipse(ripple.x, ripple.y, radius, radius * 0.45, 0, 0, Math.PI * 2);
+                context.stroke();
+                context.restore();
+            }
+        }
+        const visionMaskCanvas = document.createElement("canvas");
+        const visionMaskContext = visionMaskCanvas.getContext("2d");
         let playerMotionTime = performance.now();
         function gameLoop(now = performance.now()) {
             const motionDelta = Math.max(0, Math.min(50, now - playerMotionTime));
@@ -16,7 +138,6 @@
 
             if (isPracticeRoom()) {
                 updatePracticeCamera();
-                updatePracticeRoom(motionDelta);
             }
 
             let pCenterX = player.x;
@@ -169,6 +290,9 @@
                 player.x = nextX;
                 player.y = nextY;
 
+                // 착지 여부를 갱신한 뒤 연습장 공격을 판정합니다.
+                if (isPracticeRoom()) updatePracticeRoom(motionDelta);
+
                 // [MOD-012: 용병 돌프하 추종 및 전투 AI 업데이트]
                 if (typeof updateDolphaAI === "function") {
                     updateDolphaAI();
@@ -250,7 +374,9 @@
                                 }
                             }
                             if (hitGob) {
-                                if (typeof applyDamageToGoblin === "function") applyDamageToGoblin(p.damage, hitGob);
+                                if (typeof applyDamageToGoblin === "function") {
+                                    applyDamageToGoblin(p.damage, hitGob, { sourceX: p.x - p.vx, sourceY: p.y - p.vy });
+                                }
                                 if (typeof addVisualEffect === "function") addVisualEffect(p.x, p.y, 25, "red");
                                 projectiles.splice(i, 1);
                                 continue;
@@ -288,6 +414,7 @@
             // 이동 처리 후의 위치를 몸·무기·그림자에 함께 사용합니다.
             pCenterX = player.x;
             pCenterY = player.y;
+            if (isPracticeRoom()) updatePracticeCamera();
             const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
             const viewW = canvas.width / curZoom;
             const viewH = canvas.height / curZoom;
@@ -356,26 +483,7 @@
 
                 // 3. 던전 보물 상자 렌더링
                 if (Array.isArray(MAP_DATA.dungeon.chests)) {
-                    MAP_DATA.dungeon.chests.forEach(ch => {
-                        ctx.save();
-                        ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
-                        ctx.fillRect(ch.x - 2, ch.y + 4, ch.w + 4, ch.h);
-
-                        ctx.fillStyle = ch.opened ? "#555" : "#b8860b";
-                        ctx.fillRect(ch.x, ch.y, ch.w, ch.h);
-                        ctx.strokeStyle = ch.opened ? "#777" : "#ffd700";
-                        ctx.lineWidth = 2;
-                        ctx.strokeRect(ch.x, ch.y, ch.w, ch.h);
-
-                        ctx.fillStyle = ch.opened ? "#333" : "#ffe066";
-                        ctx.fillRect(ch.x + ch.w / 2 - 3, ch.y + ch.h / 2 - 4, 6, 8);
-
-                        ctx.fillStyle = ch.opened ? "#888" : "gold";
-                        ctx.font = "bold 11px sans-serif";
-                        ctx.textAlign = "center";
-                        ctx.fillText(ch.opened ? "열린 상자" : "보물상자 [클릭/F]", ch.x + ch.w / 2, ch.y - 6);
-                        ctx.restore();
-                    });
+                    MAP_DATA.dungeon.chests.forEach(ch => drawLootChest(ctx, ch));
                 }
 
             }
@@ -411,26 +519,48 @@
                         }
                     }
 
+                    const moved = Math.hypot(gob.x - (gob.visualX ?? gob.x), gob.y - (gob.visualY ?? gob.y));
+                    const running = gameState === "playing" && !isMenuOpen;
+                    updateGoblinVisual(gob, motionDelta, running);
+                    const visionEnabled = currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision);
+                    const hidden = visionEnabled && !isInsidePlayerVision(gob.x, gob.y, pCenterX, pCenterY);
+                    updateMonsterRipples(gob, moved, motionDelta, hidden, visionEnabled, running);
+                    if (gameState === "playing" && hidden) return;
+
                     if (player.lockedTarget === gob) {
                         ctx.beginPath();
-                        ctx.arc(gob.x, gob.y, gob.size + 8, 0, Math.PI * 2);
-                        ctx.strokeStyle = "rgba(255, 0, 0, 0.8)";
-                        ctx.lineWidth = 2.5;
-                        ctx.setLineDash([4, 4]);
-                        ctx.stroke();
+                        ctx.arc(gob.x, gob.y, gob.size / 2, 0, Math.PI * 2);
+                        ctx.strokeStyle = "#ff3b30";
+                        ctx.lineWidth = 3;
+                        ctx.shadowColor = "rgba(255, 59, 48, 0.75)";
+                        ctx.shadowBlur = 7;
                         ctx.setLineDash([]);
+                        ctx.stroke();
+                        ctx.shadowBlur = 0;
                     }
 
-                    ctx.fillStyle = "#32CD32";
-                    ctx.beginPath();
-                    ctx.moveTo(gob.x, gob.y - gob.size / 2);
-                    ctx.lineTo(gob.x - gob.size / 2, gob.y + gob.size / 2);
-                    ctx.lineTo(gob.x + gob.size / 2, gob.y + gob.size / 2);
-                    ctx.closePath();
-                    ctx.fill();
-                    ctx.strokeStyle = "#1b5e20";
-                    ctx.lineWidth = 1.5;
-                    ctx.stroke();
+                    if (!drawGoblinSprite(ctx, gob)) {
+                        // 이미지 로딩 전이나 실패 시 기존 표시를 유지합니다.
+                        const hitPose = typeof getGoblinHitPose === "function" ? getGoblinHitPose(gob) : { tint: null, lean: 0 };
+                        const footY = gob.y + gob.size / 2;
+                        ctx.save();
+                        ctx.translate(gob.x, footY);
+                        ctx.rotate(hitPose.lean);
+                        ctx.translate(-gob.x, -footY);
+                        if (hitPose.tint === "red") ctx.fillStyle = "#ff3028";
+                        else if (hitPose.tint === "white") ctx.fillStyle = "#ffffff";
+                        else ctx.fillStyle = "#32CD32";
+                        ctx.beginPath();
+                        ctx.moveTo(gob.x, gob.y - gob.size / 2);
+                        ctx.lineTo(gob.x - gob.size / 2, gob.y + gob.size / 2);
+                        ctx.lineTo(gob.x + gob.size / 2, gob.y + gob.size / 2);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.strokeStyle = "#1b5e20";
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                        ctx.restore();
+                    }
 
                     const tagY = gob.y - gob.size - 18;
                     ctx.fillStyle = "rgba(0, 0, 0, 0.6)"; ctx.fillRect(gob.x - 25, tagY, 50, 12);
@@ -516,6 +646,8 @@
             const playerPose = getPlayerPose();
             const visualFacing = playerPose.facing;
             const weaponBehindPlayer = visualFacing.startsWith("up");
+            // 연습장의 대기 자세는 캐릭터 방향 기준입니다. 점프는 출발 방향을 유지합니다.
+            const weaponRestAngle = isPracticeRoom() ? getPlayerFacingAngle(player.jump?.facing || player.facing) : aimAngle;
 
             // 0. 걸을 때 통통 튀는 바운스(Bounce) 연산
             const isWalking = !playerPose.airborne && player.walkTimer > 0;
@@ -627,7 +759,7 @@
                     // ★ 활(Bow) 무기 외형 렌더링
                     ctx.save();
                     ctx.translate(pCenterX, pCenterY + bounceY);
-                    ctx.rotate(aimAngle);
+                    ctx.rotate(weaponRestAngle);
                     ctx.translate(playerRadius + 8, 0);
 
                     // 활대 (갈색 우드 곡선)
@@ -732,7 +864,7 @@
                     const handX = pCenterX + handOffsetX;
                     const handY = pCenterY + handOffsetY + bounceY;
 
-                    let currentAngle = aimAngle;
+                    let currentAngle = weaponRestAngle;
                     let isSwinging = (attackTimer > 0 && player.lastAttackAngle !== undefined);
                     let wristAngle = -Math.PI / 6; 
 
@@ -911,43 +1043,52 @@
             }
 
             // ★ [던전 60도 부채꼴 시야각 제한 및 암흑 마스킹 효과 (투명도 부여: 0.75)]
-            if (currentMap === "dungeon" && gameState === "playing") {
+            if ((currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision)) && gameState === "playing") {
                 ctx.save();
-                ctx.beginPath();
                 // 1. 전체 화면을 덮는 외부 사각형
                 const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
                 const viewW = canvas.width / curZoom;
                 const viewH = canvas.height / curZoom;
                 const pad = 200;
-                ctx.rect(camera.x - pad, camera.y - pad, viewW + pad * 2, viewH + pad * 2);
-
-                // 2. 플레이어 조준 각도 기준 60도 부채꼴 빛 뚫기 (사거리 420px, aimAngle +- 30도)
-                const fovRadius = 420;
-                const fovHalfAngle = Math.PI / 6; // 30도
-                let wMouseX = (mouseX / curZoom) + camera.x;
-                let wMouseY = (mouseY / curZoom) + camera.y;
-                let curAimAngle = Math.atan2(wMouseY - pCenterY, wMouseX - pCenterX);
-
-                ctx.moveTo(pCenterX, pCenterY);
-                ctx.arc(pCenterX, pCenterY, fovRadius, curAimAngle - fovHalfAngle, curAimAngle + fovHalfAngle);
-                ctx.closePath();
-
-                // 부채꼴 바깥만 그릴 수 있게 한 뒤, 발밑 원형 조명도 따로 제외합니다.
-                // 두 조명을 한 경로에서 홀짝 판정하면 겹친 부분이 다시 어두워집니다.
+                const walls = getVisionWalls();
+                const polygon = walls.length ? buildVisionPolygon(pCenterX, pCenterY, walls, Math.hypot(viewW, viewH) + pad * 4) : null;
+                const fovRadius = VISION_DISTANCE;
+                const fovHalfAngle = VISION_HALF_ANGLE;
+                const curAimAngle = getVisionAimAngle(pCenterX, pCenterY);
+                // 어둠을 한 장으로 만든 후 벽에 가려지지 않은 조명 영역만 지운다.
+                if (visionMaskCanvas.width !== canvas.width || visionMaskCanvas.height !== canvas.height) {
+                    visionMaskCanvas.width = canvas.width;
+                    visionMaskCanvas.height = canvas.height;
+                }
+                const mask = visionMaskContext;
+                mask.setTransform(1, 0, 0, 1, 0, 0);
+                mask.clearRect(0, 0, canvas.width, canvas.height);
+                mask.globalCompositeOperation = "source-over";
+                mask.fillStyle = "rgba(6, 6, 12, 0.75)";
+                mask.fillRect(0, 0, canvas.width, canvas.height);
+                mask.save();
+                mask.setTransform(ctx.getTransform());
+                if (polygon) { mask.beginPath(); traceVisionPolygon(mask, polygon); mask.clip(); }
+                mask.globalCompositeOperation = "destination-out";
+                mask.fillStyle = "#000";
+                mask.beginPath();
+                mask.moveTo(pCenterX, pCenterY);
+                mask.arc(pCenterX, pCenterY, fovRadius, curAimAngle - fovHalfAngle, curAimAngle + fovHalfAngle);
+                mask.closePath();
+                mask.fill();
+                mask.beginPath();
+                mask.arc(pCenterX, pCenterY, VISION_NEAR_RADIUS, 0, Math.PI * 2);
+                mask.fill();
+                mask.restore();
                 ctx.save();
-                ctx.clip("evenodd");
-                ctx.beginPath();
-                ctx.rect(camera.x - pad, camera.y - pad, viewW + pad * 2, viewH + pad * 2);
-
-                // 3. 발밑 초근접 반경 35px 원형 조명 뚫기 (발밑 시야 확보)
-                ctx.moveTo(pCenterX + 35, pCenterY);
-                ctx.arc(pCenterX, pCenterY, 35, 0, Math.PI * 2);
-                ctx.closePath();
-
-                // 두 조명의 바깥에만 기존 농도의 어둠을 한 번 칠합니다.
-                ctx.fillStyle = "rgba(6, 6, 12, 0.75)";
-                ctx.fill("evenodd");
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.drawImage(visionMaskCanvas, 0, 0);
                 ctx.restore();
+
+                if (polygon) {
+                    ctx.save();
+                    ctx.beginPath(); traceVisionPolygon(ctx, polygon); ctx.clip();
+                }
 
                 // 시야 부채꼴 빛 테두리
                 ctx.strokeStyle = "rgba(255, 230, 160, 0.25)";
@@ -956,7 +1097,13 @@
                 ctx.arc(pCenterX, pCenterY, fovRadius, curAimAngle - fovHalfAngle, curAimAngle + fovHalfAngle);
                 ctx.stroke();
 
+                if (polygon) ctx.restore();
+
                 ctx.restore();
+            }
+
+            if (gameState === "playing" && (currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision))) {
+                for (const gob of getCombatEnemies()) if (gob.active) drawMonsterRipples(ctx, gob);
             }
 
             for (let i = floatingTexts.length - 1; i >= 0; i--) {

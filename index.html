@@ -4,11 +4,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>UTU v0.2.7.1105.3</title>
+    <title>UTU v0.2.4.1220.1</title>
 
-    <link rel="stylesheet" href="css/style.css?v=0.2.7.1105.3">
-    <link rel="stylesheet" href="css/lobby.css?v=0.2.7.1105.3">
-    <link rel="stylesheet" href="css/practice.css?v=0.2.7.1105.3">
+    <link rel="stylesheet" href="css/style.css?v=0.2.4.1220.1">
+    <link rel="stylesheet" href="css/lobby.css?v=0.2.7.1108.6">
+    <link rel="stylesheet" href="css/practice.css?v=0.2.4.1110.1">
 </head>
 
 <body>
@@ -250,6 +250,11 @@
 
                         <div id="enchantPopupUI" class="enchant-popup"></div>
                     </div>
+                    <section id="lootChestPanel" class="loot-chest-panel" hidden aria-label="보물상자">
+                        <div class="loot-chest-heading"><h3>보물상자 (3×8)</h3><button type="button" onclick="closeUI()" aria-label="상자 닫기">닫기</button></div>
+                        <p id="lootChestStatus" role="status"></p>
+                        <div id="lootChestItems" class="loot-chest-items" data-container="lootChest"></div>
+                    </section>
                     <!-- [추가] 개인 창고 패널 (가방 열렸을 때만 우측에 표시) -->
                     <div id="storagePanel"
                         style="display: none; width: 320px; height: 400px; background-color: #1a1a1a; border: 2px solid #555; flex-direction: column; position: relative; box-sizing: content-box;">
@@ -309,25 +314,26 @@
 
     <!-- [UTU v0.2.7 기능별 스크립트 모듈 로더 (캐시 방지 쿼리 파라미터 적용)] -->
     <!-- 1. 정적 데이터 모듈 -->
-    <script src="data/maps.js?v=0.2.7.1105.3"></script>
-    <script src="data/jobs.js?v=0.2.7.1105.3"></script>
-    <script src="data/items.js?v=0.2.7.1105.3"></script>
+    <script src="data/maps.js?v=0.2.7.1108.6"></script>
+    <script src="data/jobs.js?v=0.2.7.1108.6"></script>
+    <script src="data/items.js?v=0.2.7.1108.6"></script>
 
     <!-- 2. 코어 및 게임 시스템 모듈 -->
-    <script src="js/core.js?v=0.2.7.1105.3"></script>
-    <script src="js/player-motion.js?v=0.2.7.1105.3"></script>
-    <script src="js/world.js?v=0.2.7.1105.3"></script>
-    <script src="js/combat.js?v=0.2.7.1105.3"></script>
-    <script src="js/entities.js?v=0.2.7.1105.3"></script>
-    <script src="js/progression.js?v=0.2.7.1105.3"></script>
-    <script src="js/inventory.js?v=0.2.7.1105.3"></script>
-    <script src="js/intro-music.js?v=0.2.7.1105.3"></script>
-    <script src="js/ui.js?v=0.2.7.1105.3"></script>
-    <script src="js/practice.js?v=0.2.7.1105.3"></script>
-    <script src="js/input.js?v=0.2.7.1105.3"></script>
+    <script src="js/core.js?v=0.2.7.1108.6"></script>
+    <script src="js/player-motion.js?v=0.2.4.1110.1"></script>
+    <script src="js/goblin-visual.js?v=0.2.4.1201.1"></script>
+    <script src="js/world.js?v=0.2.7.1108.6"></script>
+    <script src="js/combat.js?v=0.2.4.1201.1"></script>
+    <script src="js/entities.js?v=0.2.4.1201.1"></script>
+    <script src="js/progression.js?v=0.2.7.1108.6"></script>
+    <script src="js/inventory.js?v=0.2.4.1220.1"></script>
+    <script src="js/intro-music.js?v=0.2.7.1108.6"></script>
+    <script src="js/ui.js?v=0.2.4.1220.1"></script>
+    <script src="js/practice.js?v=0.2.4.1201.1"></script>
+    <script src="js/input.js?v=0.2.4.1202.2"></script>
 
     <!-- 3. 메인 게임 루프 및 킥오프 모듈 -->
-    <script src="js/main.js?v=0.2.7.1105.3"></script>
+    <script src="js/main.js?v=0.2.4.1202.2"></script>
 
 </body>
 

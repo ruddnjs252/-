@@ -26,6 +26,8 @@ for (const [keys, facing] of directions) {
     near(run('Math.hypot(getPlayerMoveInput().x,getPlayerMoveInput().y)'), 1);
     assert.equal(run('startPlayerJump()'), true);
     assert.equal(context.player.facing, facing);
+    const angle=run(`getPlayerFacingAngle(${JSON.stringify(facing)})`);
+    assert.equal(run(`getPlayerFacing(Math.cos(${angle}),Math.sin(${angle}))`),facing,'8방향 무기 각도 변환');
     assert.equal(run('startPlayerJump()'), false);
     step(175);
     near(run('getPlayerPose().height'), 31.5);
@@ -62,5 +64,39 @@ step(700);
 assert.ok(context.player.x <= 2978);
 for (const guard of ["gameState='lobby'",'player.dashTimer=1','attackTimer=1','isMenuOpen=true','player.currentHp=0']) {
     reset(); run(guard); assert.equal(run('startPlayerJump()'), false);
+    assert.equal(run('isPlayerAirborne()'),false,'실패한 점프 입력은 공중이 아님');
 }
+reset();
+run('player.walkTimer=Math.PI/2');
+near(run('getPlayerPose().height'),5);
+near(run('getPlayerAirState().height'),0);
+assert.equal(run('isPlayerAirborne()'),false,'걷기 바운스는 지상');
+reset();
+const sequenceBefore=context.player.landingSequence||0;
+assert.equal(run('startPlayerJump()'),true);
+assert.equal(run('isPlayerAirborne()'),true,'성공한 이륙 순간부터 공중');
+near(run('getPlayerAirState().airTimeMs'),0);
+assert.equal(run('getPlayerAirState().jumpsUsed'),1);
+step(175);assert.equal(run('getPlayerAirState().phase'),'rising');near(run('getPlayerAirState().airTimeMs'),175);
+run('advancePlayerJump(0)');near(run('getPlayerAirState().airTimeMs'),175,'정지 시간 제외');
+step(175);assert.equal(run('getPlayerAirState().phase'),'apex');near(run('getPlayerAirState().height'),42);
+step(175);assert.equal(run('getPlayerAirState().phase'),'falling');
+step(175);
+assert.equal(run('isPlayerAirborne()'),false);
+const landing=run('consumePlayerLandingEvent()');
+assert.equal(landing.sequence,sequenceBefore+1);near(landing.airTimeMs,700);assert.equal(landing.jumpsUsed,1);
+near(landing.x,500);near(landing.y,650);assert.equal(Object.isFrozen(landing),true);
+assert.equal(run('consumePlayerLandingEvent()'),null,'착지 기록은 한 번만 소비');
+run('advancePlayerJump(25)');assert.equal(context.player.landingSequence,sequenceBefore+1,'지상 갱신은 착지 재발행 안 함');
+reset();run('startPlayerJump()');step(175);
+const beforeCancel=context.player.landingSequence;
+run('resetPlayerJump()');assert.equal(run('consumePlayerLandingEvent()'),null);assert.equal(context.player.landingSequence,beforeCancel);
+// 인챈트를 구현하지 않고 단계 시간과 연속 체공 시간이 분리되어 있는지 모의 상태로 확인합니다.
+reset();run('startPlayerJump()');step(175);
+run('player.jump.elapsed=0;player.jump.jumpsUsed=2');step(175);
+near(run('getPlayerAirState().airTimeMs'),350);assert.equal(run('getPlayerAirState().jumpsUsed'),2);
+assert.equal(run('startPlayerJump()'),false,'실제 다단 점프 입력은 아직 없음');
+step(525);
+const continuous=run('consumePlayerLandingEvent()');near(continuous.airTimeMs,875);assert.equal(continuous.jumpsUsed,2);
 console.log('점프 계산 검사 통과: 8방향·속도 정규화·700ms/150px/42px·회전·발 착지 자세·벽/경계·입력 차단');
+console.log('공중 상태 검사 통과: 걷기와 구분·상승/정점/하강·체공 누적·단계 시간 분리·정상 착지 1회·중단 취소');

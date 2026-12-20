@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 
 export async function checkDungeonVisibility({ send, evaluate, capture }) {
-    await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1200, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setDeviceMetricsOverride', { width: 2000, height: 1800, deviceScaleFactor: 1, mobile: false });
     const snapshots = await evaluate(`(() => {
         resizeCanvas();
-        const originalFill=ctx.fill;
+        const originalDraw=ctx.drawImage;
         const originalTime=playerMotionTime;
+        const originalWalls=MAP_DATA.dungeon.walls;
+        MAP_DATA.dungeon.walls=[];
         const enemies=MAP_DATA.dungeon.goblins.map(gob=>({gob,active:gob.active}));
         enemies.forEach(({gob})=>gob.active=false);
         const results=[];
@@ -16,15 +18,14 @@ export async function checkDungeonVisibility({ send, evaluate, capture }) {
             ['겹친 조명 오른쪽',25,Math.PI/12,true], ['발밑만',25,Math.PI,true],
             ['부채꼴만',110,0,true], ['60도 안쪽',110,Math.PI/6-0.08,true],
             ['60도 바깥',110,Math.PI/6+0.08,false], ['조명 바깥',100,Math.PI,false],
-            ['거리 안쪽',410,0,true], ['거리 바깥',430,0,false]
+            ['거리 안쪽',590,0,true], ['거리 바깥',610,0,false]
         ];
         const sample=()=> {
-            const matrix=ctx.getTransform();
             return points.map(([label,radius,offset,bright])=>{
                 const x=player.x+Math.cos(angle+offset)*radius;
                 const y=player.y+Math.sin(angle+offset)*radius;
-                const screenX=Math.round(matrix.a*x+matrix.c*y+matrix.e);
-                const screenY=Math.round(matrix.b*x+matrix.d*y+matrix.f);
+                const screenX=Math.round((x-camera.x)*cameraZoom);
+                const screenY=Math.round((y-camera.y)*cameraZoom);
                 if(screenX<0||screenY<0||screenX>=canvas.width||screenY>=canvas.height) throw new Error('시야 표본이 캔버스 밖입니다: '+JSON.stringify({screenX,screenY,width:canvas.width,height:canvas.height}));
                 return {label,bright,rgba:Array.from(ctx.getImageData(screenX,screenY,1,1).data)};
             });
@@ -32,17 +33,19 @@ export async function checkDungeonVisibility({ send, evaluate, capture }) {
         try {
             player.x=1500;player.y=1500;player.currentHp=player.maxHp;
             attackTimer=0;keys={};playerMotionTime=0;gameLoop(0);
-            ctx.fill=function(...args) {
-                if(this.fillStyle.replace(/\\s/g,'')!=='rgba(6,6,12,0.75)') return originalFill.apply(this,args);
+            ctx.drawImage=function(image,...args) {
+                if(image!==visionMaskCanvas) return originalDraw.call(this,image,...args);
                 const before=sample();
-                const result=originalFill.apply(this,args);
+                const result=originalDraw.call(this,image,...args);
                 results.push({angle,elapsed:player.jump?.elapsed??0,before,after:sample()});
                 return result;
             };
             for(let direction=0;direction<8;direction++) {
                 angle=direction*Math.PI/4;
-                mouseX=canvas.width/2+Math.cos(angle)*120*cameraZoom;
-                mouseY=canvas.height/2+Math.sin(angle)*120*cameraZoom;
+                player.moveDirX=Math.cos(angle);player.moveDirY=Math.sin(angle);
+                // 마우스가 반대 방향을 가리켜도 시야는 이동 방향을 유지한다.
+                mouseX=canvas.width/2-Math.cos(angle)*120*cameraZoom;
+                mouseY=canvas.height/2-Math.sin(angle)*120*cameraZoom;
                 for(const elapsed of [0,175,350,525]) {
                     player.jump=elapsed?{elapsed,facing:'right',x:1,y:0,blocked:false}:null;
                     gameLoop(0);
@@ -50,7 +53,7 @@ export async function checkDungeonVisibility({ send, evaluate, capture }) {
             }
             return results;
         } finally {
-            ctx.fill=originalFill;playerMotionTime=originalTime;resetPlayerJump();
+            ctx.drawImage=originalDraw;playerMotionTime=originalTime;MAP_DATA.dungeon.walls=originalWalls;resetPlayerJump();
             enemies.forEach(({gob,active})=>gob.active=active);
         }
     })()`);
@@ -84,6 +87,6 @@ export async function checkDungeonVisibility({ send, evaluate, capture }) {
         })))`);
         await capture('dungeon-visibility-fixed');
     }
-    console.log('시야 픽셀 검사 통과: 8방향×4자세, 조명 겹침·발밑·60도·420px·외부 어둠 유지');
+    console.log('시야 픽셀 검사 통과: 8방향×4자세, 조명 겹침·발밑·60도·600px·외부 어둠 유지');
     return { directions: 8, poses: 4, samples: 320 };
 }

@@ -54,7 +54,7 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
         near(Math.hypot(moved.x - 500, moved.y - 500), 5, '직선·사선 속도');
         assert.equal(moved.facing, names[i]);
         assert.ok(moved.bounce > 0 && moved.bounce <= 5);
-        assert.equal(moved.mirror, ['right','downLeft','upLeft'].includes(names[i]));
+        assert.equal(moved.mirror, ['left','downLeft','upLeft'].includes(names[i]));
         for (const [value, code] of directions[i]) await key(value, code, false);
         await step();
         assert.equal(await evaluate('player.facing'), names[i], '정지 시 마지막 방향');

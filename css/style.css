@@ -50,11 +50,21 @@ canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
 
 .grid-item-wrapper:hover .grid-item-block { border: 1px solid #fff; filter: brightness(1.2); }
 
-.rotate-handle {
-    position: absolute; width: 12px; height: 12px; background-color: gold; border-radius: 50%; border: 1px solid #000; cursor: pointer; z-index: 5; transition: transform 0.1s;
-    pointer-events: auto; /* [버그수정] 회전 핸들 클릭 허용 */
+.rotate-corner {
+    position: absolute; width: 11px; height: 11px; z-index: 5;
+    pointer-events: auto; touch-action: none; cursor: crosshair;
 }
-.rotate-handle:hover { background-color: #ffaa00; transform: scale(1.3); }
+.rotate-corner::after {
+    content: ""; position: absolute; width: 7px; height: 7px;
+    border-color: #e8b955; border-style: solid; border-width: 0;
+    opacity: 0.8; transition: filter 0.15s, opacity 0.15s;
+}
+.corner-top::after { top: 1px; border-top-width: 2px; }
+.corner-bottom::after { bottom: 1px; border-bottom-width: 2px; }
+.corner-left::after { left: 1px; border-left-width: 2px; }
+.corner-right::after { right: 1px; border-right-width: 2px; }
+.rotate-corner:hover::after { opacity: 1; border-color: #ffeb96; filter: drop-shadow(0 0 4px #ffd24a) drop-shadow(0 0 7px #ffb300); }
+.grid-item-wrapper.rotating { z-index: 100; transform-origin: center; filter: drop-shadow(0 8px 8px rgba(0,0,0,0.8)); }
 
 .grid-item-wrapper.dragging { opacity: 0.8; pointer-events: none; z-index: 9999; filter: drop-shadow(0 10px 20px rgba(0,0,0,0.7)); }
 .item-label { position: absolute; transform: translate(-50%, -50%); color: white; font-size: 11px; font-weight: bold; pointer-events: none; text-align: center; width: 50px; text-shadow: 1px 1px 2px black; z-index: 4; }
@@ -63,7 +73,20 @@ canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
 /* [MOD-002-4: 장착 장비 및 아티팩트 UI 패널 (3:7 비율 압축 버전)] */
 #inventoryUI { display: none; justify-content: center; align-items: center; background: rgba(0,0,0,0.85); }
 .inv-container { background: #111; padding: 15px; border: 3px solid #555; border-radius: 8px; display: flex; gap: 15px; position: relative; transform-origin: center; }
-
+.loot-chest-panel { flex: 0 0 148px; width: 148px; height: 400px; box-sizing: border-box; background: #1a1a1a; border: 2px solid #785d37; padding: 5px; color: #eee; }
+.loot-chest-panel[hidden] { display: none; }
+.loot-chest-heading { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+.loot-chest-heading h3 { margin: 0; color: #efc77b; font-size: 11px; white-space: nowrap; }
+.loot-chest-heading button { color: #f3e7cf; background: #493220; border: 1px solid #a37a46; border-radius: 4px; cursor: pointer; padding: 5px 6px; }
+#lootChestStatus { font-size: 10px; color: #d3c3a7; height: 24px; margin: 4px 0; }
+.loot-chest-items { position: relative; display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(8, 40px); width: 120px; height: 320px; margin: 0 auto; }
+.loot-chest-cell { box-sizing: border-box; background: #292929; border: 1px solid #555; }
+.loot-chest-item { position: absolute; border: 0; padding: 0; background: transparent; cursor: pointer; color: white; }
+.loot-chest-item:hover, .loot-chest-item:focus-visible { outline: 2px solid #e5bd7f; z-index: 4; }
+.loot-chest-label { position: absolute; z-index: 3; top: 8px; left: 0; width: 100%; font-size: 10px; font-weight: bold; text-align: center; text-shadow: 1px 1px 2px black; pointer-events: none; }
+.loot-chest-count { position: absolute; z-index: 3; right: 3px; bottom: 2px; font-size: 11px; font-weight: bold; text-shadow: 1px 1px 2px black; pointer-events: none; }
+body.loot-chest-open #viewInventory { width: 344px !important; flex: 0 0 344px; }
+body.loot-chest-open .inv-sections-container { width: 344px; }
 /* 좌측 패널 넓이를 150px로 극단적 축소 (3:7 비율) */
 #leftPanel { width: 150px; height: 400px; display: flex; flex-direction: column; background: #1a1a1a; border: 2px solid #444; box-sizing: border-box; }
 

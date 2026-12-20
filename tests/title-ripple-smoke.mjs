@@ -22,6 +22,9 @@ const lobbyOnly = process.argv.includes('--lobby');
 const titleOnly = process.argv.includes('--title-transition');
 const playerOnly = process.argv.includes('--player-motion');
 const practiceOnly = process.argv.includes('--practice');
+const goblinOnly = process.argv.includes('--goblin');
+const cameraOnly = process.argv.includes('--practice-camera');
+const charactersOnly = process.argv.includes('--practice-characters');
 const server = http.createServer((request, response) => {
     const requested = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     if (musicOnly && requested === '/index.html') {
@@ -162,14 +165,169 @@ try {
     console.log('실제 타이틀 페이지 로딩');
     await navigate(url);
     await until(`typeof introMusic !== 'undefined' && document.getElementById('titleBackgroundVideo').readyState >= 2`);
-    if (practiceOnly) {
+    if (charactersOnly) {
+        await evaluate(`localStorage.setItem('utu_visited','true')`);
+        const titlePoint = await evaluate(`(() => {const r=document.querySelector('.title-screen').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+        await send('Input.dispatchMouseEvent',{type:'mousePressed',...titlePoint,button:'left',clickCount:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseReleased',...titlePoint,button:'left',clickCount:1});
+        await until(`gameState==='login'`);
+        await evaluate(`document.getElementById('loginNameInput').value='캐릭터검사';submitLogin();skipIntroToLobby();`);
+        await until('playerSprites.loaded');
+        await evaluate(`window.__originalPlayerImage=getPlayerSprite('down').image;enterPracticeRoom();document.getElementById('practiceCharacters').click()`);
+        assert.equal(await evaluate(`document.querySelectorAll('[data-action="character"]').length`),5);
+        for(const color of ['red','blue','white','gray','green']) {
+            await evaluate(`document.querySelector('[data-action="character"][data-id="${color}"]').click()`);
+            await until(`practiceState.character==='${color}' && !practiceState.characterLoading`);
+            const chosen=await evaluate(`(()=>{const names=['down','up','left','right','downRight','downLeft','upRight','upLeft'];return names.map(name=>({src:getPlayerSprite(name).image.src,mirror:getPlayerSprite(name).mirror,bounds:getPlayerSprite(name).bounds.height}))})()`);
+            const folder=color==='green'?'green-original':'character-'+color;
+            assert(chosen.every(sprite=>sprite.src.includes('/'+folder+'/') && sprite.bounds>0),`${color}: 8방향 이미지`);
+            assert.deepEqual(chosen.map(sprite=>sprite.mirror),[false,false,true,false,false,true,false,true]);
+        }
+        await evaluate(`document.querySelector('[data-action="character"][data-id="red"]').click();document.querySelector('[data-action="character"][data-id="blue"]').click()`);
+        await until(`practiceState.character==='blue' && !practiceState.characterLoading`);
+        const screenshot=await send('Page.captureScreenshot',{format:'png'});
+        const screenshotPath=path.join(temporary,'practice-character-menu.png');fs.writeFileSync(screenshotPath,Buffer.from(screenshot.data,'base64'));
+        await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+        await evaluate('resizeCanvas()');
+        assert.equal(await evaluate(`(()=>{const panel=document.getElementById('practiceFlyout').getBoundingClientRect();return panel.left>=0&&panel.right<=innerWidth&&panel.bottom<=innerHeight})()`),true,'모바일 캐릭터 메뉴가 화면 안에 있어야 합니다.');
+        const mobilePoint=await evaluate(`(()=>{const element=document.querySelector('[data-action="character"][data-id="gray"]');element.scrollIntoView({block:'nearest'});const r=element.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+        await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[mobilePoint]});
+        await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await until(`practiceState.character==='gray' && !practiceState.characterLoading`);
+        await evaluate('exitPracticeRoom()');
+        assert.equal(await evaluate(`getPlayerSprite('down').image===__originalPlayerImage`),true,'연습장 퇴장 후 원래 캐릭터 유지');
+        await evaluate(`enterPracticeRoom();document.getElementById('practiceCharacters').click();document.querySelector('[data-action="character"][data-id="white"]').click();exitPracticeRoom()`);
+        await evaluate(`new Promise(resolve=>setTimeout(resolve,200))`);
+        assert.equal(await evaluate(`getPlayerSprite('down').image===__originalPlayerImage`),true,'퇴장 후 이미지 로딩 완료가 원본을 바꾸지 않음');
+        assert.deepEqual(exceptions,[]);
+        console.log(JSON.stringify({result:'캐릭터 5종·8방향·전환·모바일·퇴장 복원 검사 통과',screenshot:screenshotPath}));
+    } else if (cameraOnly) {
+        await evaluate(`localStorage.setItem('utu_visited','true')`);
+        const titlePoint = await evaluate(`(() => {const r=document.querySelector('.title-screen').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+        await send('Input.dispatchMouseEvent', {type:'mousePressed', ...titlePoint, button:'left', clickCount:1});
+        await send('Input.dispatchMouseEvent', {type:'mouseReleased', ...titlePoint, button:'left', clickCount:1});
+        await until(`gameState==='login'`);
+        await evaluate(`document.getElementById('loginNameInput').value='카메라검사';submitLogin();skipIntroToLobby();`);
+        await evaluate(`window.__cameraBefore={camera,zoom:cameraZoom};enterPracticeRoom();updatePracticeCamera()`);
+        assert.equal(await evaluate(`practiceState.vision`),false);
+        const countVision = () => evaluate(`(()=>{const draw=ctx.drawImage;let count=0;try{ctx.drawImage=function(image,...args){if(image===visionMaskCanvas) count++;return draw.call(this,image,...args)};gameLoop();return count}finally{ctx.drawImage=draw}})()`);
+        assert.equal(await countVision(),0,'기본 상태는 시야 제한이 꺼져 있습니다.');
+        await evaluate(`document.getElementById('practiceVision').click()`);
+        assert.equal(await evaluate(`document.getElementById('practiceVision').getAttribute('aria-pressed')`),'true');
+        assert.equal(await countVision(),1,'시야를 켜면 통합 어둠 마스크가 적용됩니다.');
+        const wallVision = await evaluate(`(()=>{
+            player.x=1450;player.y=1450;player.moveDirX=0;player.moveDirY=-1;keys={};updatePracticeCamera();
+            const g=MAP_DATA.practice.goblins[0], draw=drawGoblinSprite, drawImage=ctx.drawImage;
+            let draws=0, before=null, after=null;
+            const pixel=(x,y)=>Array.from(ctx.getImageData(Math.round((x-camera.x)*cameraZoom),Math.round((y-camera.y)*cameraZoom),1,1).data);
+            try {
+                g.x=1450;g.y=1280;
+                drawGoblinSprite=()=>{draws++;return true};
+                ctx.drawImage=function(image,...args){
+                    if(image!==visionMaskCanvas) return drawImage.call(this,image,...args);
+                    before={front:pixel(1450,1420),behind:pixel(1450,1280)};
+                    const result=drawImage.call(this,image,...args);
+                    after={front:pixel(1450,1420),behind:pixel(1450,1280)};
+                    return result;
+                };
+                gameLoop();return {draws,before,after};
+            } finally {drawGoblinSprite=draw;ctx.drawImage=drawImage;}
+        })()`);
+        assert.equal(wallVision.draws,0,'벽 뒤 몬스터를 숨깁니다.');
+        assert.deepEqual(wallVision.after.front,wallVision.before.front,'벽 앞의 시야는 밝게 유지합니다.');
+        assert.ok(wallVision.after.behind[0] < wallVision.before.behind[0], '벽 뒤를 어둡게 표시합니다.');
+        const seamAlphas = await evaluate(`(()=>{
+            player.x=1350;player.y=1300;player.moveDirX=1;player.moveDirY=0;keys={};gameLoop();
+            const result=[];
+            for(let x=1150;x<=1188;x+=2){
+                const y=1300+(x-1350)*(25/-160);
+                const sx=Math.round((x-camera.x)*cameraZoom),sy=Math.round((y-camera.y)*cameraZoom);
+                if(sx<0||sy<1||sx>=canvas.width||sy>=canvas.height-1) throw Error('벽 경계 표본이 화면 밖입니다');
+                for(let dy=-1;dy<=1;dy++) result.push(visionMaskContext.getImageData(sx,sy+dy,1,1).data[3]);
+            }
+            return result;
+        })()`);
+        assert.ok(seamAlphas.every(alpha=>alpha===seamAlphas[0] && alpha>=190 && alpha<=192),'어두운 영역의 벽 경계에 밝은 이음선이 없어야 합니다.');
+        const monsterVisibility = await evaluate(`(()=>{
+            const g=MAP_DATA.practice.goblins[0];player.x=1450;player.y=1450;player.moveDirX=1;player.moveDirY=0;keys={};
+            const draw=drawGoblinSprite,fillText=ctx.fillText;let sprites=0,names=0;
+            try {
+                drawGoblinSprite=()=>{sprites++;return true};
+                ctx.fillText=function(text,...args){if(text===g.name)names++;return fillText.call(this,text,...args)};
+                function sample(dx,dy){sprites=0;names=0;g.x=player.x+dx;g.y=player.y+dy;gameLoop();return {sprites,names};}
+                const behind=sample(-100,0), inFront=sample(100,0), tooFar=sample(610,0), nearBehind=sample(-20,0);
+                practiceState.vision=false;const disabled=sample(-100,0);practiceState.vision=true;
+                return {behind,inFront,tooFar,nearBehind,disabled};
+            } finally {drawGoblinSprite=draw;ctx.fillText=fillText;}
+        })()`);
+        assert.deepEqual(monsterVisibility.behind,{sprites:0,names:0},'시야 밖 몬스터와 이름표를 숨깁니다.');
+        assert.deepEqual(monsterVisibility.tooFar,{sprites:0,names:0});
+        assert.deepEqual(monsterVisibility.inFront,{sprites:1,names:1});
+        assert.deepEqual(monsterVisibility.nearBehind,{sprites:1,names:1},'발밑 원형 시야는 유지합니다.');
+        assert.deepEqual(monsterVisibility.disabled,{sprites:1,names:1});
+        const ripples = await evaluate(`(()=>{
+            const g=MAP_DATA.practice.goblins[0];g.x=player.x-100;g.y=player.y;gameLoop();
+            g.x-=1;gameLoop();const first=g.movementRipples.length;
+            g.x-=12;gameLoop();const overlap=g.movementRipples.length;
+            g.x=player.x+100;gameLoop();const stillPresent=g.movementRipples.length;
+            return {first,overlap,stillPresent};
+        })()`);
+        assert.deepEqual(ripples,{first:1,overlap:2,stillPresent:2},'시야 밖 움직임의 파동이 겹치고 남아 있어야 합니다.');
+        await evaluate(`document.getElementById('practiceVision').click()`);
+        assert.equal(await countVision(),0,'시야를 끄면 어둠 마스크가 사라집니다.');
+        const initial = await evaluate(`({zoom:cameraZoom,value:practiceState.zoom,x:camera.x,y:camera.y})`);
+        assert.equal(initial.value,50);
+        assert.equal(await evaluate(`document.getElementById('practiceZoomValue').value`),'50');
+        await evaluate(`document.getElementById('practiceZoom').focus()`);
+        await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End'});
+        await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End'});
+        assert.equal(await evaluate('practiceState.zoom'),100);
+        assert.ok(Math.abs(await evaluate('cameraZoom')-initial.zoom*1.5)<1e-9);
+        assert.equal(await evaluate(`document.getElementById('practiceZoomValue').value`),'100');
+        const before = await evaluate(`(()=>{player.x=1400;player.y=1400;updatePracticeCamera();return {x:camera.x,y:camera.y}})()`);
+        const after = await evaluate(`(()=>{player.x=1450;player.y=1420;updatePracticeCamera();return {x:camera.x,y:camera.y}})()`);
+        assert.ok(after.x>before.x && after.y>before.y,'확대 카메라가 플레이어를 따라야 합니다.');
+        await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+        await evaluate(`resizeCanvas();updatePracticeCamera()`);
+        assert.equal(await evaluate(`(()=>{const x=(player.x-camera.x)*cameraZoom,y=(player.y-camera.y)*cameraZoom,p=practicePanel.getBoundingClientRect();return x>=0&&x<p.left&&y>=0&&y<innerHeight})()`),true,'작은 화면에서 플레이어가 보여야 합니다.');
+        await evaluate(`document.getElementById('practiceZoom').value='0';document.getElementById('practiceZoom').dispatchEvent(new Event('input',{bubbles:true}));updatePracticeCamera()`);
+        assert.equal(await evaluate('practiceState.zoom'),0);
+        await evaluate('exitPracticeRoom()');
+        assert.equal(await evaluate('camera===__cameraBefore.camera && cameraZoom===__cameraBefore.zoom'),true);
+        await evaluate(`enterPracticeRoom()`);
+        assert.equal(await evaluate('practiceState.vision'),false,'연습장 재입장 시 시야는 꺼진 상태입니다.');
+        assert.equal(await evaluate('practiceState.zoom'),50,'연습장 재입장 시 줌은 50입니다.');
+        await evaluate('exitPracticeRoom()');
+        assert.deepEqual(exceptions, []);
+        console.log('연습장 시야 켜기/끄기·줌·추적·모바일 화면·퇴장 복원 검사 통과');
+    } else if (goblinOnly) {
+        await until(`Object.values(goblinSprites).every(s => s.image.complete && s.image.naturalWidth > 0)`);
+        const result = await evaluate(`(() => {
+            const preview = document.createElement('canvas');
+            preview.width = 600; preview.height = 140;
+            Object.assign(preview.style, {position:'fixed', left:'0', top:'0', zIndex:'99999', width:'1200px', height:'280px', imageRendering:'pixelated', background:'#555'});
+            document.body.appendChild(preview);
+            const c = preview.getContext('2d');
+            const directions = ['down','downRight','right','upRight','up','upLeft','left','downLeft'];
+            return directions.map((facing, i) => {
+                const gob = {x: 40 + i * 70, y: 85, size: 30, visualFacing:facing, visualWalk:0};
+                return drawGoblinSprite(c, gob);
+            });
+        })()`);
+        assert.deepEqual(result, Array(8).fill(true));
+        const screenshot = await send('Page.captureScreenshot', { format: 'png' });
+        const screenshotPath = path.join(temporary, 'goblin-directions.png');
+        fs.writeFileSync(screenshotPath, Buffer.from(screenshot.data, 'base64'));
+        assert.deepEqual(exceptions, []);
+        console.log(JSON.stringify({ result: '고블린 8방향 이미지 검사 통과', screenshot: screenshotPath }));
+    } else if (practiceOnly) {
         const screenshots=[];
         const capture=async name=>{
             const result=await send('Page.captureScreenshot',{format:'png'});
             const target=path.join(temporary,name+'.png');
             fs.writeFileSync(target,Buffer.from(result.data,'base64'));screenshots.push(target);
         };
-        const result=await checkPracticeRoom({send,evaluate,until,capture:process.argv.includes('--screenshot')?capture:null});
+        const result=await checkPracticeRoom({send,evaluate,until,capture:process.argv.includes('--screenshot')?capture:null,lootEquipOnly:process.argv.includes('--loot-equip-only')});
         assert.deepEqual(exceptions, [], '브라우저에서 처리되지 않은 오류가 발생했습니다.');
         console.log(JSON.stringify({result:'연습장 검사 통과',...result,screenshots}));
     } else if (playerOnly) {

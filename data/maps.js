@@ -5,6 +5,7 @@ const MAP_DATA = {
         playerSpawn: { x: 1450, y: 1495 },
         monsterSpawn: { x: 1450, y: 1050 },
         barrier: { x: 1190, y: 1325, w: 520, h: 80 },
+        chest: { x: 1525, y: 1470, w: 36, h: 36, opened: false },
         goblins: []
     },
     guild: {

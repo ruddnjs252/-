@@ -47,7 +47,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.7.1105.3</div>
+            <div class="title-version">v0.2.4.1220.1</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -90,7 +90,7 @@ document.body.appendChild(animScreen);
 const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div class="lobby-version">v0.2.7.1105.3</div>
+            <div class="lobby-version">v0.2.4.1220.1</div>
             <div class="lobby-shell">
                 <header class="lobby-heading">
                     <h2>출정 준비</h2>
@@ -358,6 +358,7 @@ function toggleRightPanelView() {
 // [인챈트 팝업 및 처리 로직은 js/inventory.js로 분리되었습니다.]
 function closeUI() {
     if (typeof dragItemState !== "undefined" && dragItemState.active) return;
+    if (typeof closeLootChest === "function") closeLootChest();
     const returnToLobbyScreen = storageOpenedFromLobby;
     storageOpenedFromLobby = false;
     gameState = returnToLobbyScreen ? "lobby" : "playing";
@@ -427,13 +428,15 @@ function autoScaleInventory() {
     if (!container) return;
 
     // [버그수정] 창고가 열려있을 때만 860, 일반 가방 및 [>>>] 인챈트 화면에서는 520으로 고정하여 창 크기 유지
-    let baseW = (gameState === 'storage') ? 860 : 520;
-    const baseH = 450;
+    let baseW = gameState === 'storage' ? 860 : 520;
+    const lootOpen = typeof activeLootChest !== 'undefined' && activeLootChest;
+    if (lootOpen) baseW = container.offsetWidth;
+    const baseH = lootOpen ? container.offsetHeight : 450;
 
     const scaleX = (window.innerWidth * 0.9) / baseW;
     const scaleY = (window.innerHeight * 0.9) / baseH;
     let scale = Math.min(scaleX, scaleY);
-    scale = storageOpenedFromLobby
+    scale = (storageOpenedFromLobby || (typeof activeLootChest !== 'undefined' && activeLootChest))
         ? Math.max(0.25, Math.min(scale, 1.8))
         : Math.max(0.5, Math.min(scale, 1.8));
 

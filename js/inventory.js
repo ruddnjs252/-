@@ -649,6 +649,7 @@ function showTooltip(e, itemObj) {
         function getContainerMap(cId) {
             if (cId === "storage") return containerMaps.storage;
             if (cId === "main") return containerMaps.main;
+            if (cId === "lootChest") return getLootChestMap();
             if (cId && cId.startsWith("bag_")) {
                 let slotIdx = parseInt(cId.replace("bag_", ""));
                 if (typeof player !== "undefined" && player.equippedBags && player.equippedBags[slotIdx]) {
@@ -900,7 +901,11 @@ function showTooltip(e, itemObj) {
 
           function onDown(e) {
               if (e.type === "mousedown" && e.button !== 0) return;
-              if (e.target.closest(".rotate-handle")) return;
+              if (e.target.closest(".rotate-corner")) {
+                  const point = getPoint(e);
+                  const actualTarget = document.elementFromPoint(point.x, point.y);
+                  if (e.type !== 'touchstart' || actualTarget?.closest('.rotate-corner')) return;
+              }
               if (itemPressState) return;
 
               e.preventDefault();
@@ -1001,7 +1006,7 @@ function showTooltip(e, itemObj) {
 
                   clearTimeout(state.timer);
 
-                  if (!state.dragging) {
+                  if (!state.dragging && state.sourceName !== 'lootChest') {
                       openItemDetail(state.item, state.sourceName);
                   }
 
@@ -1122,32 +1127,23 @@ function showTooltip(e, itemObj) {
                   wrapper.appendChild(iconImg);
               }
 
-              let handleC = 0;
-              for (let c = w - 1; c >= 0; c--) {
-                  if (shape[0][c] === 1) {
-                      handleC = c;
-                      break;
+              // 각 블록의 바깥쪽 모서리를 잡아 회전한다.
+              const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+              const occupied = (r, c) => shape[r]?.[c] === 1;
+              for (let r = 0; r < h; r++) {
+                  for (let c = 0; c < w; c++) {
+                      if (!occupied(r, c)) continue;
+                      for (const [dy, dx] of corners) {
+                          if (occupied(r + dy, c) || occupied(r, c + dx)) continue;
+                          const corner = document.createElement("div");
+                          corner.className = `rotate-corner ${dy < 0 ? "corner-top" : "corner-bottom"} ${dx < 0 ? "corner-left" : "corner-right"}`;
+                          corner.style.left = (c * GRID_CELL_SIZE + (dx > 0 ? GRID_CELL_SIZE - 11 : 0)) + "px";
+                          corner.style.top = (r * GRID_CELL_SIZE + (dy > 0 ? GRID_CELL_SIZE - 11 : 0)) + "px";
+                          corner.addEventListener("pointerdown", e => startCornerRotation(e, item, wrapper, sourceName, containerId));
+                          wrapper.appendChild(corner);
+                      }
                   }
               }
-
-              const rotateHandle = document.createElement("div");
-              rotateHandle.className = "rotate-handle";
-              rotateHandle.style.left =
-                  (handleC * GRID_CELL_SIZE + GRID_CELL_SIZE - 15) + "px";
-              rotateHandle.style.top = "3px";
-
-              const triggerRotate = e => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  closeItemDetail();
-                  attemptRotate(item, wrapper, sourceName, containerId);
-              };
-
-              rotateHandle.addEventListener("mousedown", triggerRotate);
-              rotateHandle.addEventListener("touchstart", triggerRotate, {
-                  passive: false
-              });
-              wrapper.appendChild(rotateHandle);
 
               bindItemInput(wrapper, item, sourceName);
 
@@ -1249,68 +1245,127 @@ function showTooltip(e, itemObj) {
       }
       window.useItem = useItem;
 
-      // ★ [던전 보물 상자 개봉 및 전리품 드롭]
+      let activeLootChest = null;
+
+      function getLootChestMap() {
+          if (!activeLootChest) return null;
+          const map = Array.from({length: 8}, () => Array(3).fill(null));
+          for (const item of activeLootChest.contents) {
+              const base = ITEM_DB[item.baseId];
+              if (!base || !Number.isInteger(item.chestX) || !Number.isInteger(item.chestY)) continue;
+              const shape = getRotatedShape(base.shape, item.rot || 0);
+              shape.forEach((row, dy) => row.forEach((v, dx) => {
+                  const y = item.chestY + dy, x = item.chestX + dx;
+                  if (v && y >= 0 && y < 8 && x >= 0 && x < 3) map[y][x] = item.id || item.uid;
+              }));
+          }
+          return map;
+      }
+
+      function renderLootChest() {
+          const list = document.getElementById('lootChestItems');
+          const status = document.getElementById('lootChestStatus');
+          if (!list || !activeLootChest) return;
+          list.replaceChildren();
+          const rows = 8, cols = 3;
+          const occupied = Array.from({length: rows}, () => Array(cols).fill(false));
+          for (let i = 0; i < rows * cols; i++) {
+              const cell = document.createElement('div');
+              cell.className = 'loot-chest-cell';
+              list.appendChild(cell);
+          }
+          status.textContent = activeLootChest.contents.length ? '아이템을 끌어서 이동' : '상자가 비었습니다.';
+          for (const item of activeLootChest.contents) {
+              const base = ITEM_DB[item.baseId];
+              if (!base) continue;
+              const shape = getRotatedShape(base.shape, item.rot || 0);
+              const fits = (x, y) => shape.every((row, dy) => row.every((v, dx) =>
+                  !v || (x + dx >= 0 && x + dx < cols && y + dy >= 0 && y + dy < rows && !occupied[y + dy][x + dx])));
+              if (!Number.isInteger(item.chestX) || !Number.isInteger(item.chestY) || !fits(item.chestX, item.chestY)) {
+                  let position = null;
+                  for (let y = 0; y < rows && !position; y++) for (let x = 0; x < cols; x++) {
+                      if (fits(x, y)) { position = {x, y}; break; }
+                  }
+                  if (!position) { status.textContent = '상자에 표시할 공간이 부족합니다.'; continue; }
+                  item.chestX = position.x; item.chestY = position.y;
+              }
+              shape.forEach((row, dy) => row.forEach((v, dx) => { if (v) occupied[item.chestY + dy][item.chestX + dx] = true; }));
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'loot-chest-item';
+              button.dataset.itemId = item.id;
+              button.style.left = `${item.chestX * GRID_CELL_SIZE}px`;
+              button.style.top = `${item.chestY * GRID_CELL_SIZE}px`;
+              button.style.width = `${shape[0].length * GRID_CELL_SIZE}px`;
+              button.style.height = `${shape.length * GRID_CELL_SIZE}px`;
+              button.setAttribute('aria-label', base.name + (item.count > 1 ? ` ${item.count}개` : '') + ' 끌어서 이동');
+              shape.forEach((row, dy) => row.forEach((v, dx) => {
+                  if (!v) return;
+                  const block = document.createElement('span');
+                  block.className = 'grid-item-block';
+                  block.style.left = `${dx * GRID_CELL_SIZE}px`;
+                  block.style.top = `${dy * GRID_CELL_SIZE}px`;
+                  block.style.width = block.style.height = `${GRID_CELL_SIZE}px`;
+                  block.style.backgroundColor = base.color;
+                  button.appendChild(block);
+              }));
+              const label = document.createElement('span');
+              label.className = 'loot-chest-label';
+              label.textContent = base.name;
+              button.appendChild(label);
+              if (item.count > 1) {
+                  const count = document.createElement('span');
+                  count.className = 'loot-chest-count'; count.textContent = item.count;
+                  button.appendChild(count);
+              }
+              bindItemInput(button, item, 'lootChest');
+              list.appendChild(button);
+          }
+      }
+
+      function closeLootChest() {
+          const wasOpen = !!activeLootChest;
+          activeLootChest = null;
+          document.body.classList.remove('loot-chest-open');
+          const panel = document.getElementById('lootChestPanel');
+          if (panel) panel.hidden = true;
+          const switchButton = document.getElementById('modeSwitchBtn');
+          if (switchButton) switchButton.style.visibility = '';
+          if (wasOpen && typeof isPracticeRoom === 'function' && isPracticeRoom()) practicePanel.hidden = false;
+      }
+
+      // 상자별 전리품은 최초 개봉 시 한 번만 만들고, 가져가지 않은 물품은 남깁니다.
       function openDungeonChest(chest) {
-          if (!chest || chest.opened) return;
-          chest.opened = true;
-
-          if (typeof addVisualEffect === "function") {
-              addVisualEffect(chest.x + chest.w / 2, chest.y + chest.h / 2, 60, "gold");
-          }
-          if (typeof addFloatingText === "function") {
-              addFloatingText(chest.x + chest.w / 2, chest.y - 15, "보물상자 개봉!", "gold");
-          }
-
-          if (typeof fieldItems !== "undefined") {
-              const dropOffset = [
-                  { dx: -25, dy: -25 },
-                  { dx: 25, dy: -25 },
-                  { dx: -25, dy: 25 },
-                  { dx: 25, dy: 25 }
+          if (!chest || gameState !== 'playing') return;
+          if (!chest.opened) {
+              chest.opened = true;
+              const scrolls = ['scroll_smite', 'scroll_homing', 'scroll_split'];
+              const items = [
+                  ['potion_hp', 1],
+                  [Math.random() < 0.6 ? 'bag_small' : 'bag_medium', 1],
+                  ['arrow', Math.floor(Math.random() * 16) + 16],
+                  [scrolls[Math.floor(Math.random() * scrolls.length)], 1]
               ];
-
-              // 1. 포션 드롭
-              fieldItems.push({
-                  id: "chest_pot_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
-                  baseId: "potion_hp",
-                  count: 1,
-                  rot: 0,
-                  x: chest.x + 18 + dropOffset[0].dx,
-                  y: chest.y + 18 + dropOffset[0].dy
-              });
-
-              // 2. 가방 드롭 (소형 or 중형 가방)
-              const bagType = Math.random() < 0.6 ? "bag_small" : "bag_medium";
-              fieldItems.push({
-                  id: "chest_bag_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
-                  baseId: bagType,
-                  rot: 0,
-                  x: chest.x + 18 + dropOffset[1].dx,
-                  y: chest.y + 18 + dropOffset[1].dy
-              });
-
-              // 3. 화살 묶음 드롭 (16 ~ 32개)
-              const arrowCount = Math.floor(Math.random() * 16) + 16;
-              fieldItems.push({
-                  id: "chest_arrow_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
-                  baseId: "arrow",
-                  count: arrowCount,
-                  rot: 0,
-                  x: chest.x + 18 + dropOffset[2].dx,
-                  y: chest.y + 18 + dropOffset[2].dy
-              });
-
-              // 4. 인챈트 두루마리 (추격, 분열, 강타 중 랜덤)
-              const scrollPool = ["scroll_smite", "scroll_homing", "scroll_split"];
-              const randScroll = scrollPool[Math.floor(Math.random() * scrollPool.length)];
-              fieldItems.push({
-                  id: "chest_scroll_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
-                  baseId: randScroll,
-                  rot: 0,
-                  x: chest.x + 18 + dropOffset[3].dx,
-                  y: chest.y + 18 + dropOffset[3].dy
-              });
+              chest.contents = items.map(([baseId, count], i) => ({
+                  id: `loot_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 9)}`,
+                  baseId, count, rot: 0
+              }));
+              if (typeof addVisualEffect === 'function') addVisualEffect(chest.x + chest.w / 2, chest.y + chest.h / 2, 60, 'gold');
           }
+          if (!Array.isArray(chest.contents)) chest.contents = [];
+          activeLootChest = chest;
+          document.body.classList.add('loot-chest-open');
+          gameState = 'inventory';
+          const inventoryUI = document.getElementById('inventoryUI');
+          inventoryUI.style.display = 'flex';
+          document.getElementById('lootChestPanel').hidden = false;
+          document.getElementById('modeSwitchBtn').style.visibility = 'hidden';
+          document.getElementById('vpad-container').style.display = 'none';
+          if (typeof isPracticeRoom === 'function' && isPracticeRoom()) practicePanel.hidden = true;
+          if (currentRightView === 'enchant') toggleRightPanelView();
+          renderGridInventory();
+          renderLootChest();
+          autoScaleInventory();
       }
       window.openDungeonChest = openDungeonChest;
 
@@ -1455,13 +1510,63 @@ function showTooltip(e, itemObj) {
 
         // [MOD-020-5: 장비창 UI 렌더링 함수] - 기존 코드 유지 (덮어씌우지 않아도 됨)
 
+        let cornerRotationActive = false;
+        function startCornerRotation(e, item, wrapper, sourceName, containerId) {
+            if (cornerRotationActive || dragItemState.active || itemPressState || (e.pointerType === "mouse" && e.button !== 0)) return;
+            if (e.pointerType === 'touch' && !document.elementFromPoint(e.clientX, e.clientY)?.closest('.rotate-corner')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            closeItemDetail();
+            const rect = wrapper.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            let lastAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
+            let totalAngle = 0;
+            const initialRot = item.rot || 0;
+            const pointerId = e.pointerId;
+            cornerRotationActive = true;
+            wrapper.classList.add("rotating");
+            wrapper.style.transform = "rotate(0rad) scale(1.06)";
+
+            function move(ev) {
+                if (ev.pointerId !== pointerId) return;
+                if (ev.cancelable) ev.preventDefault();
+                const angle = Math.atan2(ev.clientY - centerY, ev.clientX - centerX);
+                let delta = angle - lastAngle;
+                if (delta > Math.PI) delta -= 2 * Math.PI;
+                if (delta < -Math.PI) delta += 2 * Math.PI;
+                totalAngle += delta;
+                lastAngle = angle;
+                wrapper.style.transform = `rotate(${totalAngle}rad) scale(1.06)`;
+            }
+            function end(ev) {
+                if (ev.pointerId !== pointerId) return;
+                document.removeEventListener("pointermove", move);
+                document.removeEventListener("pointerup", end);
+                document.removeEventListener("pointercancel", end);
+                cornerRotationActive = false;
+                wrapper.classList.remove("rotating");
+                wrapper.style.transform = "";
+                if (ev.type === "pointercancel") return;
+                const steps = Math.round(totalAngle / (Math.PI / 2));
+                const targetRot = ((initialRot + steps) % 4 + 4) % 4;
+                if (targetRot !== initialRot) attemptRotate(item, wrapper, sourceName, containerId, targetRot);
+            }
+            document.addEventListener("pointermove", move, { passive: false });
+            document.addEventListener("pointerup", end);
+            document.addEventListener("pointercancel", end);
+        }
+
         // [MOD-020-6: 비정형 블록 제자리 회전 검사 (멀티 보드 대응)]
-        function attemptRotate(itemObj, htmlEl, sourceName, containerId) {
+        function attemptRotate(itemObj, htmlEl, sourceName, containerId, targetRot) {
             const baseItem = ITEM_DB[itemObj.baseId];
-            let nextRot = ((itemObj.rot || 0) + 1) % 4; 
+            let nextRot = targetRot === undefined ? ((itemObj.rot || 0) + 1) % 4 : targetRot;
+            const oldShape = getRotatedShape(baseItem.shape, itemObj.rot || 0);
             const newShape = getRotatedShape(baseItem.shape, nextRot);
             const newH = newShape.length, newW = newShape[0].length;
-            let canRotate = true;
+            // 기존 중심을 최대한 유지한다. 반 칸인 경우 오른쪽/아래로 정렬한다.
+            let nextX = Math.round(itemObj.gridX + (oldShape[0].length - newW) / 2);
+            let nextY = Math.round(itemObj.gridY + (oldShape.length - newH) / 2);
 
             const cId = containerId || itemObj.container || (sourceName === "storage" ? "storage" : "main");
             let targetMap = getContainerMap(cId);
@@ -1470,20 +1575,45 @@ function showTooltip(e, itemObj) {
             const maxRows = targetMap.length;
             const maxCols = targetMap[0].length;
 
-            for(let r = 0; r < newH; r++) {
-                for(let c = 0; c < newW; c++) {
-                    if(newShape[r][c] === 1) {
-                        let gy = itemObj.gridY + r, gx = itemObj.gridX + c;
-                        if(gy < 0 || gy >= maxRows || gx < 0 || gx >= maxCols) { canRotate = false; break; }
-                        if(targetMap[gy][gx] !== null && targetMap[gy][gx] !== (itemObj.id || itemObj.uid)) { canRotate = false; break; }
+            function placementStatus(x, y) {
+                let outside = false, blocked = false;
+                for (let r = 0; r < newH; r++) {
+                    for (let c = 0; c < newW; c++) {
+                        if (newShape[r][c] !== 1) continue;
+                        const gy = y + r, gx = x + c;
+                        if (gy < 0 || gy >= maxRows || gx < 0 || gx >= maxCols) outside = true;
+                        else if (targetMap[gy][gx] !== null && targetMap[gy][gx] !== (itemObj.id || itemObj.uid)) blocked = true;
                     }
                 }
-                if(!canRotate) break;
+                return { outside, blocked };
             }
 
+            let status = placementStatus(nextX, nextY);
+            if (status.outside) {
+                // 경계 밖인 경우에만 가장 가까운 빈 위치를 찾는다. 거리가 같으면 위, 왼쪽을 우선한다.
+                let best = null;
+                for (let y = 0; y < maxRows; y++) {
+                    for (let x = 0; x < maxCols; x++) {
+                        const candidate = placementStatus(x, y);
+                        if (candidate.outside || candidate.blocked) continue;
+                        const distance = (x - nextX) ** 2 + (y - nextY) ** 2;
+                        if (!best || distance < best.distance) best = { x, y, distance };
+                    }
+                }
+                if (best) {
+                    nextX = best.x;
+                    nextY = best.y;
+                    status = { outside: false, blocked: false };
+                }
+            }
+
+            const canRotate = !status.outside && !status.blocked;
             if (canRotate) {
                 itemObj.rot = nextRot;
+                itemObj.gridX = nextX;
+                itemObj.gridY = nextY;
                 renderGridInventory(); 
+                return true;
             } else {
                 let blocks = htmlEl.querySelectorAll('.grid-item-block');
                 blocks.forEach(b => {
@@ -1491,6 +1621,7 @@ function showTooltip(e, itemObj) {
                     b.style.backgroundColor = "rgba(255, 0, 0, 0.8)";
                     setTimeout(() => { b.style.backgroundColor = originalColor; }, 200);
                 });
+                return false;
             }
         }
         // [MOD-020-6-END]
@@ -1701,10 +1832,10 @@ function showTooltip(e, itemObj) {
 
             dragItemState.active = true;
             dragItemState.itemRef = itemObj;
-            dragItemState.origX = itemObj.gridX;
-            dragItemState.origY = itemObj.gridY;
+            dragItemState.origX = sourceName === 'lootChest' ? itemObj.chestX : itemObj.gridX;
+            dragItemState.origY = sourceName === 'lootChest' ? itemObj.chestY : itemObj.gridY;
             dragItemState.source = sourceName;
-            dragItemState.sourceContainer = itemObj.container || (sourceName === "storage" ? "storage" : "main");
+            dragItemState.sourceContainer = sourceName === 'lootChest' ? 'lootChest' : (itemObj.container || (sourceName === "storage" ? "storage" : "main"));
             dragItemState.hoveredEquipSlot = null; 
             dragItemState.hoveredBagSlot = null;
 
@@ -1757,6 +1888,7 @@ function showTooltip(e, itemObj) {
             document.addEventListener("mouseup", onDragEnd);
             document.addEventListener("touchmove", onDragMove, { passive: false });
             document.addEventListener("touchend", onDragEnd);
+            document.addEventListener("touchcancel", onDragEnd);
             
             updateDragGhost();
         }
@@ -1905,7 +2037,7 @@ function showTooltip(e, itemObj) {
             dragItemState.ghostEl.style.top = (dragItemState.lastClientY - dragItemState.offsetY * currentScale) + "px";
 
             // 마우스 아래에 위치한 .inventory-board 요소 찾기
-            const allBoards = document.querySelectorAll('.inventory-board');
+            const allBoards = document.querySelectorAll('.inventory-board, .loot-chest-items');
             let targetBoardDOM = null;
             let targetContainerName = null;
             let targetMap = null;
@@ -1926,6 +2058,7 @@ function showTooltip(e, itemObj) {
 
             dragItemState.targetBoard = targetBoardDOM ? (targetContainerName === "storage" ? "storage" : "inventory") : null;
             dragItemState.targetContainer = targetContainerName;
+            dragItemState.lootStackTarget = null;
             let rawGridX = 0, rawGridY = 0;
 
             if (targetBoardDOM && targetMap) {
@@ -1950,6 +2083,8 @@ function showTooltip(e, itemObj) {
                 if (baseItem.type === "bag" && targetContainerName && targetContainerName.startsWith("bag_")) {
                     dragItemState.isValid = false;
                 }
+                if (targetContainerName === 'lootChest' && !['inventory', 'lootChest'].includes(dragItemState.source)) dragItemState.isValid = false;
+                if (dragItemState.source === 'lootChest' && targetContainerName !== 'lootChest' && targetContainerName !== 'main' && !targetContainerName.startsWith('bag_')) dragItemState.isValid = false;
                 // 가방 슬롯에서 드래그 중인 가방은 원래 자신이 제공하던 가방 주머니에 절대 드롭 불가
                 if (dragItemState.source === "bagSlot" && targetContainerName === ('bag_' + dragItemState.sourceBagSlotIdx)) {
                     dragItemState.isValid = false;
@@ -1960,8 +2095,16 @@ function showTooltip(e, itemObj) {
                         if(shape[r][c] === 1) {
                             let gy = rawGridY + r, gx = rawGridX + c;
                             if (gy < 0 || gy >= maxRows || gx < 0 || gx >= maxCols) { dragItemState.isValid = false; break; }
-                            if (targetMap[gy][gx] !== null) { dragItemState.isValid = false; }
+                            if (targetMap[gy][gx] !== null && !(dragItemState.source === 'lootChest' && targetContainerName === 'lootChest' && targetMap[gy][gx] === (dragItemState.itemRef.id || dragItemState.itemRef.uid))) { dragItemState.isValid = false; }
                         }
+                    }
+                }
+                if (dragItemState.source === 'lootChest' && (targetContainerName === 'main' || targetContainerName.startsWith('bag_')) && baseItem.maxStack > 1 && h === 1 && w === 1 && rawGridY >= 0 && rawGridY < maxRows && rawGridX >= 0 && rawGridX < maxCols) {
+                    const occupiedId = targetMap[rawGridY][rawGridX];
+                    const existing = myInventoryItems.find(item => (item.id || item.uid) === occupiedId && item.baseId === dragItemState.itemRef.baseId);
+                    if (existing && (existing.count || 1) < baseItem.maxStack) {
+                        dragItemState.lootStackTarget = existing;
+                        dragItemState.isValid = true;
                     }
                 }
             } else {
@@ -2023,8 +2166,86 @@ function showTooltip(e, itemObj) {
             document.removeEventListener("mouseup", onDragEnd);
             document.removeEventListener("touchmove", onDragMove);
             document.removeEventListener("touchend", onDragEnd);
+            document.removeEventListener("touchcancel", onDragEnd);
 
             hideDragStatsPanel();
+
+            // 상자에서 끌어낸 물건은 유효한 칸에 놓은 경우에만 이동합니다.
+            if (dragItemState.source === 'lootChest') {
+                const item = dragItemState.itemRef;
+                const target = dragItemState.targetContainer;
+                let failureMessage = '';
+                if (e.type !== 'touchcancel' && activeLootChest && activeLootChest.contents.includes(item)) {
+                    const baseItem = ITEM_DB[item.baseId];
+                    const bagSlot = dragItemState.hoveredBagSlot;
+                    const equipSlot = dragItemState.hoveredEquipSlot;
+                    if ((bagSlot && baseItem.type === 'bag') || (equipSlot && baseItem.type === 'equip' && baseItem.equipSlot === equipSlot.getAttribute('data-slot'))) {
+                        const slotIndex = bagSlot ? Number(bagSlot.dataset.slotIndex) : null;
+                        const slotName = equipSlot ? equipSlot.getAttribute('data-slot') : null;
+                        const oldItem = bagSlot ? player.equippedBags[slotIndex] : player.equipment[slotName];
+                        let oldPosition = null;
+                        if (oldItem && bagSlot && myInventoryItems.some(inside => inside.container === 'bag_' + slotIndex)) {
+                            failureMessage = '장착한 가방을 먼저 비워주세요.';
+                        } else if (oldItem) {
+                            const chestMap = getLootChestMap();
+                            for (const row of chestMap) {
+                                for (let x = 0; x < row.length; x++) {
+                                    if (row[x] === (item.id || item.uid)) row[x] = null;
+                                }
+                            }
+                            const x = dragItemState.origX, y = dragItemState.origY;
+                            oldPosition = canPlaceItem(oldItem, x, y, chestMap) ? { x, y } : findFreeSpace(oldItem, chestMap);
+                            if (!oldPosition) failureMessage = '기존 장비를 넣을 상자 공간이 부족합니다.';
+                        }
+                        if (!failureMessage) {
+                            activeLootChest.contents.splice(activeLootChest.contents.indexOf(item), 1);
+                            if (oldItem) {
+                                oldItem.container = 'lootChest';
+                                oldItem.chestX = oldPosition.x;
+                                oldItem.chestY = oldPosition.y;
+                                activeLootChest.contents.push(oldItem);
+                            }
+                            delete item.chestX;
+                            delete item.chestY;
+                            if (bagSlot) {
+                                player.equippedBags[slotIndex] = item;
+                                containerMaps['bag_' + slotIndex] = Array.from({ length: baseItem.bagRows }, () => Array(INV_COLS).fill(null));
+                            } else {
+                                if (!item.sockets) item.sockets = Array(baseItem.maxSockets || 0).fill(null);
+                                player.equipment[slotName] = item;
+                                updatePlayerTotalStats();
+                                renderEquipSlotsUI();
+                            }
+                        }
+                    } else if (dragItemState.isValid && target === 'lootChest') {
+                        item.chestX = dragItemState.currentGridX;
+                        item.chestY = dragItemState.currentGridY;
+                    } else if (dragItemState.isValid && (target === 'main' || (target && target.startsWith('bag_')))) {
+                        const index = activeLootChest.contents.indexOf(item);
+                        if (index >= 0) {
+                            const existing = dragItemState.lootStackTarget;
+                            if (existing && myInventoryItems.includes(existing)) {
+                                const amount = Math.min(item.count || 1, ITEM_DB[item.baseId].maxStack - (existing.count || 1));
+                                existing.count = (existing.count || 1) + amount;
+                                item.count = (item.count || 1) - amount;
+                                if (item.count === 0) activeLootChest.contents.splice(index, 1);
+                            } else {
+                                activeLootChest.contents.splice(index, 1);
+                                item.container = target;
+                                item.gridX = dragItemState.currentGridX;
+                                item.gridY = dragItemState.currentGridY;
+                                myInventoryItems.push(item);
+                            }
+                        }
+                    }
+                }
+                dragItemState.active = false;
+                if (dragItemState.ghostEl) { dragItemState.ghostEl.remove(); dragItemState.ghostEl = null; }
+                renderGridInventory();
+                if (activeLootChest) renderLootChest();
+                if (failureMessage) document.getElementById('lootChestStatus').textContent = failureMessage;
+                return;
+            }
 
             let sourceArray = dragItemState.source === "storage" ? personalStorage : myInventoryItems;
 
@@ -2150,7 +2371,18 @@ function showTooltip(e, itemObj) {
                 const baseItem = ITEM_DB[dragItemState.itemRef.baseId];
 
                 // [최종 안전 방어]: 가방 아이템이 확장 가방(bag_)으로 적치되는 것을 원천 차단
-                if (baseItem && baseItem.type === "bag" && targetCId.startsWith("bag_")) {
+                if (targetCId === 'lootChest' && dragItemState.source === 'inventory' && activeLootChest) {
+                    const item = dragItemState.itemRef;
+                    const index = myInventoryItems.indexOf(item);
+                    if (index >= 0) {
+                        myInventoryItems.splice(index, 1);
+                        item.id = item.id || item.uid;
+                        item.container = 'lootChest';
+                        item.chestX = dragItemState.currentGridX;
+                        item.chestY = dragItemState.currentGridY;
+                        activeLootChest.contents.push(item);
+                    }
+                } else if (baseItem && baseItem.type === "bag" && targetCId.startsWith("bag_")) {
                     if (dragItemState.source === "bagSlot") {
                         player.equippedBags[dragItemState.sourceBagSlotIdx] = dragItemState.itemRef;
                         containerMaps['bag_' + dragItemState.sourceBagSlotIdx] = Array.from({ length: baseItem.bagRows }, () => Array(INV_COLS).fill(null));
@@ -2280,6 +2512,7 @@ function showTooltip(e, itemObj) {
                 dragItemState.ghostEl = null;
             }
             renderGridInventory();
+            if (activeLootChest) renderLootChest();
         }
         // [MOD-020-7-END]
 

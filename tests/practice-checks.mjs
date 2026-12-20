@@ -1,7 +1,9 @@
 // 실제 메뉴·마우스·터치와 원본 참조 보존 여부로 연습장의 격리를 검증합니다.
 import assert from 'node:assert/strict';
+import { checkWeaponFacing } from './weapon-facing-checks.mjs';
+import { checkPracticeAirborne, checkDungeonAirborneUnchanged } from './airborne-checks.mjs';
 
-export async function checkPracticeRoom({send,evaluate,until,capture}) {
+export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOnly=false}) {
     const point=selector=>evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`);
     const click=async selector=>{
         const p=await point(selector);
@@ -44,6 +46,8 @@ export async function checkPracticeRoom({send,evaluate,until,capture}) {
         window.__practiceStep=(count,delta)=>{for(let i=0;i<count;i++){__practiceClock+=delta;gameLoop(__practiceClock);}};
     })()`);
     await click('#lobbyPracticeButton');await step();
+    assert.equal(await evaluate('practiceState.zoom'),50,'연습장 기본 줌');
+    await evaluate(`document.getElementById('practiceZoom').value='0';document.getElementById('practiceZoom').dispatchEvent(new Event('input',{bubbles:true}))`);await step();
     const entry=await evaluate(`({active:isPracticeRoom(),map:currentMap,state:gameState,ai:practiceState.ai,
         x:player.x,y:player.y,spawn:MAP_DATA.practice.playerSpawn,monsters:getCombatEnemies().length,
         playerClone:player!==__originalState.player,inventoryClone:myInventoryItems!==__originalState.myInventoryItems,
@@ -51,6 +55,128 @@ export async function checkPracticeRoom({send,evaluate,until,capture}) {
     assert.equal(entry.active,true);assert.equal(entry.map,'practice');assert.equal(entry.state,'playing');assert.equal(entry.ai,false);
     assert.equal(entry.x,entry.spawn.x);assert.equal(entry.y,entry.spawn.y);assert.equal(entry.monsters,1);
     assert.equal(entry.playerClone&&entry.inventoryClone&&entry.storageClone&&entry.sidebar&&entry.lobby,true);
+    await until('lootChestSprites.closed.complete && lootChestSprites.closed.naturalWidth && lootChestSprites.open.complete && lootChestSprites.open.naturalWidth');
+    assert.equal(await evaluate(`(()=>{let seen=[];const original=ctx.drawImage;try{ctx.drawImage=function(image,...args){seen.push(image);return original.call(this,image,...args)};const c=MAP_DATA.practice.chest;drawLootChest(ctx,c);drawLootChest(ctx,{...c,opened:true});return seen[0]===lootChestSprites.closed&&seen[1]===lootChestSprites.open;}finally{ctx.drawImage=original}})()`),true,'열림 상태에 따라 서로 다른 이미지 표시');
+    assert.equal(await evaluate('MAP_DATA.practice.chest.opened'),false);
+    assert.equal(await evaluate(`(()=>{const c=MAP_DATA.practice.chest;const before=fieldItems.length;window.dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF'}));return c.opened && c.contents.length===4 && fieldItems.length===before && gameState==='inventory' && !document.getElementById('lootChestPanel').hidden;})()`),true,'F키로 상자와 인벤토리를 열며 아이템은 바닥에 나오지 않음');
+    assert.equal(await evaluate(`(()=>{const board=document.getElementById('lootChestItems');const bag=MAP_DATA.practice.chest.contents.find(i=>ITEM_DB[i.baseId].type==='bag');const button=document.getElementById('lootChestItems').querySelector('[data-item-id="'+bag.id+'"]');return board.querySelectorAll('.loot-chest-cell').length===24&&getComputedStyle(board).gridTemplateColumns.split(' ').length===3&&button.style.width==='80px'&&button.style.height==='80px';})()`),true,'상자는 3×8칸이며 가방은 2×2칸을 차지함');
+    const layoutFits=()=>evaluate(`(()=>{const board=document.getElementById('inventoryBoard_main').getBoundingClientRect();const viewport=document.getElementById('invSectionsContainer');const rect=viewport.getBoundingClientRect();const scale=getInventoryScale();const visibleRight=rect.left+(viewport.clientLeft+viewport.clientWidth)*scale;const panel=document.getElementById('lootChestPanel').getBoundingClientRect();const grid=document.getElementById('lootChestItems').getBoundingClientRect();const container=document.getElementById('invMainContainer').getBoundingClientRect();return board.right<=visibleRight+1&&grid.left>=panel.left&&grid.right<=panel.right&&panel.right<=container.right+1&&container.left>=0&&container.right<=innerWidth;})()`);
+    assert.equal(await layoutFits(),true,'데스크톱에서 인벤토리 전체와 상자 격자가 잘리지 않음');
+    await evaluate(`(()=>{
+        const chest=activeLootChest;
+        window.__directEquipSaved={contents:chest.contents,bags:player.equippedBags,weapon:player.equipment.mainWeapon,items:myInventoryItems};
+        chest.contents=[{id:'direct_bag',baseId:'bag_small',count:1,rot:0},{id:'direct_sword',baseId:'sword_basic',count:1,rot:0}];
+        player.equippedBags=[null,null,null,null,null];player.equipment.mainWeapon=null;
+        myInventoryItems=[];window.myInventoryItems=myInventoryItems;renderGridInventory();renderLootChest();
+    })()`);
+    const dragLootToSlot=async(id,selector,touch=false)=>{
+        const pos=await evaluate(`(()=>{const item=document.querySelector('[data-item-id="'+${JSON.stringify(id)}+'"]');const slot=document.querySelector(${JSON.stringify(selector)});const a=item.getBoundingClientRect(),b=slot.getBoundingClientRect();return {sx:a.left+a.width/2,sy:a.top+a.height/2,tx:b.left+b.width/2,ty:b.top+b.height/2};})()`);
+        if(touch){
+            await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:pos.sx,y:pos.sy}]});
+            await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:pos.sx+12,y:pos.sy}]});
+            await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:pos.tx,y:pos.ty}]});
+            await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        }else{
+            await send('Input.dispatchMouseEvent',{type:'mousePressed',x:pos.sx,y:pos.sy,button:'left',clickCount:1});
+            await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:pos.sx+12,y:pos.sy,button:'left',buttons:1});
+            await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:pos.tx,y:pos.ty,button:'left',buttons:1});
+            await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:pos.tx,y:pos.ty,button:'left',clickCount:1});
+        }
+    };
+    await dragLootToSlot('direct_bag','.bag-slot[data-slot-index="0"]');
+    assert.equal(await evaluate(`player.equippedBags[0]?.id==='direct_bag' && !activeLootChest.contents.some(i=>i.id==='direct_bag')`),true,'상자에서 빈 가방 슬롯으로 직접 장착');
+    await resize(390,844,true);await evaluate('autoScaleInventory()');
+    assert.equal(await evaluate(`document.querySelector('.slot-mainWeapon').getBoundingClientRect().width>0`),true,'작은 화면에서 장비 슬롯 표시');
+    await dragLootToSlot('direct_sword','.slot-mainWeapon',true);
+    assert.equal(await evaluate(`player.equipment.mainWeapon?.id==='direct_sword' && !activeLootChest.contents.some(i=>i.id==='direct_sword')`),true,'상자에서 무기를 터치로 직접 장착');
+    await resize(1280,800);await evaluate('autoScaleInventory()');
+    await evaluate(`activeLootChest.contents.push({id:'swap_sword',baseId:'sword_basic',count:1,rot:0,sockets:[null,{baseId:'scroll_smite',level:2},null]});renderLootChest()`);
+    await dragLootToSlot('swap_sword','.slot-mainWeapon');
+    assert.equal(await evaluate(`player.equipment.mainWeapon?.id==='swap_sword' && player.equipment.mainWeapon.sockets[1].level===2 && activeLootChest.contents.some(i=>i.id==='direct_sword')`),true,'무기 교체 시 소켓과 기존 무기 보존');
+    await evaluate(`activeLootChest.contents.push({id:'swap_bag',baseId:'bag_medium',count:1,rot:0});renderLootChest()`);
+    await dragLootToSlot('swap_bag','.bag-slot[data-slot-index="0"]');
+    assert.equal(await evaluate(`player.equippedBags[0]?.id==='swap_bag' && activeLootChest.contents.some(i=>i.id==='direct_bag')`),true,'빈 기존 가방을 상자로 돌려보내며 교체');
+    await evaluate(`myInventoryItems.push({id:'bag_content',baseId:'potion_hp',count:1,container:'bag_0',gridX:0,gridY:0,rot:0});renderGridInventory()`);
+    await dragLootToSlot('direct_bag','.bag-slot[data-slot-index="0"]');
+    assert.equal(await evaluate(`player.equippedBags[0]?.id==='swap_bag' && activeLootChest.contents.some(i=>i.id==='direct_bag') && myInventoryItems.some(i=>i.id==='bag_content')`),true,'내용물이 있는 가방의 교체를 막고 아이템 보존');
+    await evaluate(`(()=>{
+        player.equipment.mainWeapon={id:'old_axe',baseId:'axe_battle',rot:0};
+        activeLootChest.contents=[{id:'full_chest_wand',baseId:'wand_basic',rot:0,chestX:0,chestY:0}];
+        for(let y=0;y<8;y++) for(let x=0;x<3;x++) if(x!==0 || y>=3) activeLootChest.contents.push({id:'filler_'+x+'_'+y,baseId:'potion_hp',count:1,rot:0,chestX:x,chestY:y});
+        renderGridInventory();renderLootChest();
+    })()`);
+    await dragLootToSlot('full_chest_wand','.slot-mainWeapon');
+    assert.equal(await evaluate(`player.equipment.mainWeapon?.id==='old_axe' && activeLootChest.contents.some(i=>i.id==='full_chest_wand') && activeLootChest.contents.length===22`),true,'기존 무기가 상자에 들어가지 않을 때 양쪽 아이템 보존');
+    await evaluate(`(()=>{const s=__directEquipSaved;activeLootChest.contents=s.contents;player.equippedBags=s.bags;player.equipment.mainWeapon=s.weapon;myInventoryItems=s.items;window.myInventoryItems=myInventoryItems;updatePlayerTotalStats();renderGridInventory();renderLootChest()})()`);
+    console.log('상자에서 가방·무기 직접 장착, 터치 입력과 가방 교체 보존 확인');
+    if (lootEquipOnly) return { lootEquip: true };
+    const itemId=await evaluate('MAP_DATA.practice.chest.contents[0].id');
+    await click('.loot-chest-item');
+    assert.equal(await evaluate(`!myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===4`),true,'클릭만으로 상자 아이템을 가져오지 않음');
+    const dragChestToInventory=async(id,x,y,boardId='inventoryBoard_main')=>{
+        const coords=await evaluate(`(()=>{const item=document.querySelector('[data-item-id="'+${JSON.stringify(id)}+'"]').getBoundingClientRect(),board=document.getElementById(${JSON.stringify(boardId)}).getBoundingClientRect(),scale=getInventoryScale();return {sx:item.left+20*scale,sy:item.top+20*scale,tx:board.left+(${x}*40+20)*scale,ty:board.top+(${y}*40+20)*scale};})()`);
+        await send('Input.dispatchMouseEvent',{type:'mousePressed',x:coords.sx,y:coords.sy,button:'left',clickCount:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:coords.sx+12,y:coords.sy,button:'left',buttons:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:coords.tx,y:coords.ty,button:'left',buttons:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:coords.tx,y:coords.ty,button:'left',clickCount:1});
+    };
+    await dragChestToInventory(itemId,0,5,'lootChestItems');
+    assert.equal(await evaluate(`MAP_DATA.practice.chest.contents.some(i=>i.id===${JSON.stringify(itemId)}&&i.chestX===0&&i.chestY===5)`),true,'상자 안의 빈 칸으로 재배치');
+    await dragChestToInventory(itemId,0,0);
+    assert.equal(await evaluate(`!myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.some(i=>i.id===${JSON.stringify(itemId)})`),true,'인벤토리의 차 있는 칸에 놓으면 상자에 남음');
+    await dragChestToInventory(itemId,3,0);
+    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}&&i.gridX===3&&i.gridY===0) && MAP_DATA.practice.chest.contents.length===3`),true,'상자 아이템을 원하는 인벤토리 칸으로 드래그');
+    const dragInventoryToChest=async(x,y,id=itemId)=>{
+        const coords=await evaluate(`(()=>{const item=document.getElementById(${JSON.stringify(id)}).querySelector('.grid-item-block').getBoundingClientRect(),board=document.getElementById('lootChestItems').getBoundingClientRect(),scale=getInventoryScale();return {sx:item.left+item.width/2,sy:item.top+item.height/2,tx:board.left+(${x}*40+20)*scale,ty:board.top+(${y}*40+20)*scale};})()`);
+        await send('Input.dispatchMouseEvent',{type:'mousePressed',x:coords.sx,y:coords.sy,button:'left',clickCount:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:coords.sx+12,y:coords.sy,button:'left',buttons:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:coords.tx,y:coords.ty,button:'left',buttons:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:coords.tx,y:coords.ty,button:'left',clickCount:1});
+    };
+    await dragInventoryToChest(1,0);
+    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===3`),true,'차 있는 상자 칸에 드롭하면 원래 소지품 유지');
+    await dragInventoryToChest(0,5);
+    assert.equal(await evaluate(`!myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.some(i=>i.id===${JSON.stringify(itemId)} && i.chestX===0 && i.chestY===5) && fieldItems.length===0`),true,'드래그한 아이템을 지정한 상자 칸에 보관');
+    await dragChestToInventory(itemId,3,0);
+    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===3`),true,'상자에 넣은 아이템을 다시 가져오기');
+    const bagId=await evaluate(`MAP_DATA.practice.chest.contents.find(i=>ITEM_DB[i.baseId].type==='bag').id`);
+    await dragChestToInventory(bagId,4,1);
+    await dragInventoryToChest(2,7,bagId);
+    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(bagId)})`),true,'2×2 가방이 상자 경계를 벗어나면 원래 소지품 유지');
+    await dragInventoryToChest(1,5,bagId);
+    assert.equal(await evaluate(`MAP_DATA.practice.chest.contents.some(i=>i.id===${JSON.stringify(bagId)}&&i.chestX===1&&i.chestY===5)`),true,'2×2 가방을 빈 2×2 상자 칸에 보관');
+    await evaluate(`(()=>{const c=MAP_DATA.practice.chest;window.__lootTestSaved={items:myInventoryItems,bags:player.equippedBags,contents:c.contents};player.equippedBags=[null,null,null,null,null];myInventoryItems=Array.from({length:24},(_,i)=>({id:'full_'+i,baseId:i===0?'arrow':'potion_hp',count:i===0?40:1,container:'main',gridX:i%8,gridY:Math.floor(i/8),rot:0}));c.contents=[{id:'test_potion',baseId:'potion_hp',count:1,rot:0},{id:'test_arrows',baseId:'arrow',count:30,rot:0}];renderGridInventory();renderLootChest()})()`);
+    await dragChestToInventory('test_potion',1,0);
+    assert.equal(await evaluate(`MAP_DATA.practice.chest.contents.some(i=>i.id==='test_potion') && myInventoryItems.length===24`),true,'인벤토리가 가득 찼을 때 아이템 보존');
+    await dragChestToInventory('test_arrows',0,0);
+    assert.equal(await evaluate(`myInventoryItems[0].count===64 && MAP_DATA.practice.chest.contents.find(i=>i.id==='test_arrows')?.count===6`),true,'화살을 기존 묶음에 합치고 초과분은 상자에 보존');
+    await evaluate(`(()=>{const saved=window.__lootTestSaved;myInventoryItems=saved.items;window.myInventoryItems=myInventoryItems;player.equippedBags=saved.bags;MAP_DATA.practice.chest.contents=saved.contents;renderGridInventory();renderLootChest()})()`);
+    await screenshot('loot-panel');
+    const remainingPositions=await evaluate(`JSON.stringify(MAP_DATA.practice.chest.contents.map(({id,chestX,chestY})=>({id,chestX,chestY})))`);
+    await click('#lootChestPanel button[aria-label="상자 닫기"]');
+    assert.equal(await evaluate(`gameState==='playing' && document.getElementById('lootChestPanel').hidden`),true);
+    assert.equal(await evaluate(`(()=>{const c=MAP_DATA.practice.chest;targetedFieldItem=null;const x=(c.x+c.w/2-camera.x)*cameraZoom;const y=(c.y+c.h/2-camera.y)*cameraZoom;const r=canvas.getBoundingClientRect();handleCanvasInteraction(r.left+x*r.width/canvas.width,r.top+y*r.height/canvas.height);return gameState==='inventory'&&c.contents.length===3&&fieldItems.length===0;})()`),true,'클릭으로 재개봉하고 남은 물건을 유지');
+    assert.equal(await evaluate(`JSON.stringify(MAP_DATA.practice.chest.contents.map(({id,chestX,chestY})=>({id,chestX,chestY})))`),remainingPositions,'재개봉 시 남은 아이템의 칸 위치 유지');
+    await resize(390,844,true);await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+    await evaluate(`autoScaleInventory();new Promise(resolve=>setTimeout(resolve,150))`);
+    assert.equal(await layoutFits(),true,'작은 화면에서도 인벤토리 전체와 상자 격자가 잘리지 않음');
+    const touchDrag=await evaluate(`(()=>{const item=document.getElementById(${JSON.stringify(itemId)}).querySelector('.grid-item-block').getBoundingClientRect(),board=document.getElementById('lootChestItems').getBoundingClientRect(),scale=getInventoryScale();return {sx:item.left+item.width*.5,sy:item.top+item.height*.5,tx:board.left+20*scale+12,ty:board.top+220*scale};})()`);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:touchDrag.sx,y:touchDrag.sy}]});
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:touchDrag.sx+12,y:touchDrag.sy}]});
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:touchDrag.tx,y:touchDrag.ty}]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.equal(await evaluate(`MAP_DATA.practice.chest.contents.some(i=>i.id===${JSON.stringify(itemId)}&&i.chestX===0&&i.chestY===5)&&!myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)})`),true,'작은 화면에서 터치 드래그로 상자에 보관');
+    const touchOut=await evaluate(`(()=>{const item=document.querySelector('[data-item-id="'+${JSON.stringify(itemId)}+'"]').getBoundingClientRect(),board=document.getElementById('inventoryBoard_main').getBoundingClientRect(),scale=getInventoryScale();return {sx:item.left+item.width*.2,sy:item.top+item.height*.75,tx:board.left+(3*40+20)*scale,ty:board.top+30*scale};})()`);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:touchOut.sx,y:touchOut.sy}]});
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:touchOut.sx+12,y:touchOut.sy}]});
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:touchOut.tx,y:touchOut.ty}]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)})`),true,'터치 드래그로 상자에서 꺼내기');
+    await screenshot('loot-panel-mobile');
+    await tap('#lootChestPanel button[aria-label="상자 닫기"]');
+    assert.equal(await evaluate(`gameState==='playing'`),true,'작은 화면에서도 터치로 닫기');
+    await resize(1280,800);
+    await evaluate(`myInventoryItems=myInventoryItems.filter(i=>i.id!==${JSON.stringify(itemId)});window.myInventoryItems=myInventoryItems;renderGridInventory(); MAP_DATA.practice.chest.opened=false; MAP_DATA.practice.chest.contents=null`);
     assert.equal(await evaluate(`getComputedStyle(titleScreen).display`),'none','로그인 배경 영상이 연습장을 가리지 않음');
     assert.equal(await originalUnchanged(),true);
     await screenshot('practice-room');
@@ -68,6 +194,8 @@ export async function checkPracticeRoom({send,evaluate,until,capture}) {
         assert.equal(await evaluate(`document.querySelectorAll('[data-action="socket"]').length`),sockets);
     }
     console.log('연습장 진입·원본 사본 분리·접기/펼치기·몬스터 3종·무기 4종/소켓 확인');
+    await checkWeaponFacing({send,evaluate});
+    await checkPracticeAirborne({send,evaluate});
 
     await click('[data-action="weapon"][data-id="sword_basic"]');
     const strength=await evaluate('player.stats.str');
@@ -75,10 +203,43 @@ export async function checkPracticeRoom({send,evaluate,until,capture}) {
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-action="enchant"]'),button=>button.dataset.id)`),['scroll_smite']);
     await click('[data-action="enchant"][data-id="scroll_smite"]');
     assert.equal(await evaluate('player.stats.str'),strength+5);
+    for(const level of [2,3]) {
+        await click('[data-action="socket"][data-index="0"]');
+        const preview=await evaluate(`document.querySelector('.practice-upgrade-preview').textContent`);
+        assert.ok(preview.includes(`Lv${level-1} → Lv${level}`));
+        assert.ok(preview.includes(`힘 +${(level-1)*5} → +${level*5}`));
+        if(level===2) await screenshot('practice-enchant-upgrade');
+        await click('[data-action="enchant"][data-id="scroll_smite"]');
+        assert.equal(await evaluate('player.equipment.mainWeapon.sockets[0].level'),level);
+        assert.equal(await evaluate('player.stats.str'),strength+level*5);
+        assert.ok((await evaluate(`document.querySelector('[data-action="socket"][data-index="0"]').textContent`)).includes(`Lv${level}`));
+    }
+    await click('[data-action="weapon"][data-id="wand_basic"]');
+    await click('[data-action="weapon"][data-id="sword_basic"]');
+    assert.equal(await evaluate('player.equipment.mainWeapon.sockets[0].level'),3,'무기 재선택 후 강화 단계 유지');
+    assert.equal(await evaluate('player.stats.str'),strength+15);
+    const legacy=await evaluate(`(()=>{
+        const weapon=player.equipment.mainWeapon,saved=weapon.sockets[0];
+        weapon.sockets[0]='scroll_smite';
+        const result=applyPracticeEnchant(0,'scroll_smite');
+        const level=weapon.sockets[0].level;
+        weapon.sockets[0]=saved;updatePlayerTotalStats();renderPracticeMenu();
+        return{result,level};
+    })()`);
+    assert.deepEqual(legacy,{result:true,level:2},'이전 문자열 형식의 소켓도 1→2 강화');
     await click('[data-action="socket"][data-index="1"]');
     assert.equal(await evaluate('getPracticeEnchantChoices(1).includes("scroll_smite")'),false);
     assert.equal(await evaluate('applyPracticeEnchant(1,"scroll_smite")'),false);
     await click('[data-action="weapon"][data-id="bow_basic"]');
+    const replacement=await evaluate(`(()=>{
+        player.equipment.mainWeapon.sockets[0]={baseId:'scroll_smite',level:3};
+        const result=applyPracticeEnchant(0,'scroll_homing');
+        const socket={...player.equipment.mainWeapon.sockets[0]};
+        const specialUpgrade=applyPracticeEnchant(0,'scroll_homing');
+        player.equipment.mainWeapon.sockets=[null,null,null];updatePlayerTotalStats();renderPracticeMenu();
+        return{result,socket,specialUpgrade};
+    })()`);
+    assert.deepEqual(replacement,{result:true,socket:{baseId:'scroll_homing',level:1},specialUpgrade:false});
     for(const [index,id] of [[0,'scroll_homing'],[1,'scroll_split'],[2,'scroll_smite']]) {
         await click(`[data-action="socket"][data-index="${index}"]`);
         await click(`[data-action="enchant"][data-id="${id}"]`);
@@ -91,7 +252,7 @@ export async function checkPracticeRoom({send,evaluate,until,capture}) {
     await evaluate(`gameState='inventory';document.getElementById('inventoryUI').style.display='flex';openEnchantPopup('mainWeapon',1);`);
     assert.equal(await evaluate('gameState'),'playing');assert.equal(await evaluate('practiceState.socket'),1);
     assert.equal(await evaluate('document.querySelectorAll("[data-action=enchant]").length>0'),true);
-    console.log('강타 능력치·활 추격/분열·두루마리 미소모·중복 제한·기존 소켓 연결 확인');
+    console.log('강타 Lv1→2→3·단계/효과 표시·무기 재선택 유지·교체 Lv1·추격/분열 유지·미소모·중복 제한·기존 소켓 연결 확인');
 
     await click('#practiceWeapons');
     await evaluate(`resetPracticePlayer();player.x=1450;player.y=1190;spawnPracticeMonster();`);await step();
@@ -155,6 +316,8 @@ export async function checkPracticeRoom({send,evaluate,until,capture}) {
     assert.equal(await evaluate('player.equipment.mainWeapon.baseId'),'wand_basic');
     await tap('[data-action="socket"][data-index="0"]');await tap('[data-action="enchant"][data-id="scroll_smite"]');
     assert.equal(await evaluate('player.equipment.mainWeapon.sockets[0].baseId'),'scroll_smite');
+    await tap('[data-action="socket"][data-index="0"]');await tap('[data-action="enchant"][data-id="scroll_smite"]');
+    assert.equal(await evaluate('player.equipment.mainWeapon.sockets[0].level'),2,'모바일 같은 소켓 재선택 강화');
     const bounds=await evaluate(`(()=>{const a=practicePanel.getBoundingClientRect(),b=document.getElementById('practiceFlyout').getBoundingClientRect();return{left:b.left,right:a.right,bottom:Math.max(a.bottom,b.bottom),keys:Object.values(keys).some(Boolean)};})()`);
     assert.ok(bounds.left>=0&&bounds.right<=390&&bounds.bottom<=844);assert.equal(bounds.keys,false,'메뉴 터치가 조이스틱으로 처리되지 않음');
     await screenshot('practice-mobile');
@@ -199,6 +362,8 @@ export async function checkPracticeRoom({send,evaluate,until,capture}) {
     assert.equal(await evaluate('currentMap'),'dungeon');
     assert.equal(await evaluate('player.equipment.mainWeapon.id'),await evaluate('__originalState.player.equipment.mainWeapon.id'));
     assert.equal(await evaluate('MAP_DATA.dungeon.goblins.length'),12);assert.equal(await evaluate('MAP_DATA.dungeon.chests.length'),5);
+    await checkWeaponFacing({send,evaluate,practice:false});
+    await checkDungeonAirborneUnchanged({evaluate});
     console.log('퇴장 시 원본 참조·인챈트·소지품·체력 복원·재입장·늦은 연사 취소·온라인 던전 입장 확인');
     return{weapons:4,monsters:3,enchants:3,aiDetourSteps:route.steps,originalRestored:true,mobile:true};
 }

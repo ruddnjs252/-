@@ -254,7 +254,10 @@ function updateDolphaAI() {
                 dolpha.attackTimer = 16;
                 dolpha.attackCooldown = 50; // 약 0.8초 쿨타임
                 if (typeof applyDamageToGoblin === "function") {
-                    applyDamageToGoblin(30, targetGob);
+                    applyDamageToGoblin(30, targetGob, {
+                        sourceX: dolpha.x + dolpha.width / 2,
+                        sourceY: dolpha.y + dolpha.height / 2
+                    });
                 }
                 if (typeof addVisualEffect === "function") {
                     addVisualEffect(targetGob.x, targetGob.y, 25, "rgba(255, 255, 255, 0.8)");
