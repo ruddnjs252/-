@@ -127,8 +127,6 @@ function respawn() {
             MAP_DATA.dungeon.goblins.forEach(g => g.active = false);
         }
     }
-    player.aimingSkill = null;
-    player.dashTimer = 0;
     gameState = "playing";
     document.getElementById("deathUI").style.display = "none";
 }
@@ -147,8 +145,6 @@ function enterDungeon() {
     player.x = 1500; player.y = 1500; 
     spawnDungeonGoblins();
     spawnDungeonChests();
-    player.aimingSkill = null;
-    player.dashTimer = 0;
     closeNPCMenu();
 }
 
@@ -163,8 +159,6 @@ function returnToGuild() {
             MAP_DATA.dungeon.goblins.forEach(g => g.active = false);
         }
     }
-    player.aimingSkill = null;
-    player.dashTimer = 0;
     closeNPCMenu();
 }
 

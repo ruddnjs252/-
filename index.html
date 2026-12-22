@@ -4,10 +4,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>UTU v0.2.4.1220.1</title>
+    <title>UTU v0.2.4.1221.4</title>
 
-    <link rel="stylesheet" href="css/style.css?v=0.2.4.1220.1">
-    <link rel="stylesheet" href="css/lobby.css?v=0.2.7.1108.6">
+    <link rel="stylesheet" href="css/style.css?v=0.2.4.1221.4">
+    <link rel="stylesheet" href="css/lobby.css?v=0.2.4.1221.3">
     <link rel="stylesheet" href="css/practice.css?v=0.2.4.1110.1">
 </head>
 
@@ -17,31 +17,19 @@
     <div id="vpad-container" style="display: none;">
         <!-- 활 장착 시 퀵슬롯 가운데 위 화살 수량 표시 배지 -->
         <div id="arrow-count-display" style="display: none;">🏹 화살: 0개</div>
-        <!-- 5칸 사다리형 슬롯 -->
+        <!-- 숫자키로 사용하는 소모품 슬롯 -->
         <div id="quick-slot-wrapper">
-            <div id="q-slot-0" class="q-slot-ladder q-slot-far">
-                <div class="q-slot-inner"></div>
-            </div>
-            <div id="q-slot-1" class="q-slot-ladder q-slot-side">
-                <div class="q-slot-inner"></div>
-            </div>
-            <div id="q-slot-2" class="q-slot-ladder q-slot-center">
-                <div class="q-slot-inner"></div>
-            </div>
-            <div id="q-slot-3" class="q-slot-ladder q-slot-side">
-                <div class="q-slot-inner"></div>
-            </div>
-            <div id="q-slot-4" class="q-slot-ladder q-slot-far">
-                <div class="q-slot-inner"></div>
-            </div>
+            <button type="button" id="q-slot-0" class="consumable-hud-slot" aria-label="소모품 1번 슬롯"></button>
+            <button type="button" id="q-slot-1" class="consumable-hud-slot" aria-label="소모품 2번 슬롯"></button>
+            <button type="button" id="q-slot-2" class="consumable-hud-slot" aria-label="소모품 3번 슬롯"></button>
+            <button type="button" id="q-slot-3" class="consumable-hud-slot" aria-label="소모품 4번 슬롯"></button>
+            <button type="button" id="q-slot-4" class="consumable-hud-slot" aria-label="소모품 5번 슬롯"></button>
         </div>
 
         <div id="vpad-stick-base">
             <div id="vpad-stick-knob"></div>
         </div>
         <div id="vpad-atk" class="vpad-btn">공격</div>
-        <div id="vpad-skill" class="vpad-btn">스킬</div>
-        <div id="vpad-r" class="vpad-btn">R변경</div>
         <div id="vpad-e" class="vpad-btn">가방</div>
         <button id="vpad-jump" class="vpad-btn" type="button" aria-label="덤블링 점프">점프</button>
     </div>
@@ -127,8 +115,15 @@
         </div>
         <!-- [MOD-005-END] -->
 
-        <!-- [MOD-006: 통합 UI (ui_1 가방 & ui_2 인챈트/스킬 & ui_3 창고)] -->
+        <!-- [MOD-006: 통합 UI (가방, 인챈트/소모품, 창고)] -->
         <div id="inventoryUI" class="ui-layer">
+            <header class="preparation-header">
+                <div class="preparation-health" aria-label="체력바"><span>체력바</span><div class="preparation-health-track"></div></div>
+                <button type="button" class="preparation-add" disabled aria-label="플레이어 추가">+</button>
+                <span class="preparation-add-label">플레이어 추가</span>
+                <button type="button" class="preparation-start" onclick="enterDungeonFromPreparation()">플레이</button>
+            </header>
+            <button type="button" class="preparation-back" onclick="closeUI()">돌아가기</button>
             <button type="button" class="lobby-storage-return" onclick="closeUI()">로비로 돌아가기</button>
             <div class="inv-container" id="invMainContainer">
                 <div id="leftPanel">
@@ -145,8 +140,6 @@
                         </div>
                         <div class="equip-slot slot-shoes" data-slot="shoes"
                             onclick="selectEquipSlotForEnchant('신발', 'shoes')"><span class="slot-hint">신발</span></div>
-                        <div class="equip-slot slot-throwable" data-slot="throwable"
-                            onclick="selectEquipSlotForEnchant('투척', 'throwable')"><span class="slot-hint"></span></div>
                     </div>
 
                     <div id="artifactSection">
@@ -164,7 +157,7 @@
                     </div>
 
                     <div id="statSection">
-                        <div style="position: relative; width: 150px; height: 205px;">
+                        <div class="radar-chart-frame" style="position: relative; width: 150px; height: 205px;">
                             <canvas id="infoRadarCanvas" width="300" height="410"
                                 style="width: 150px; height: 205px; background: transparent; border: none; cursor: default; display: block;"></canvas>
                             <div id="infoRadarCanvas_labels"
@@ -215,36 +208,15 @@
                             </div>
                         </div>
 
-                        <!-- 2. 스킬 덱 빌딩 구역 (하단 나머지) -->
-                        <div
-                            style="flex: 1; display: flex; flex-direction: column; padding: 4px 10px 6px 10px; box-sizing: border-box; overflow: hidden;">
-                            <div
-                                style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #444; padding-bottom: 1px; margin-bottom: 3px; height: 16px;">
-                                <span
-                                    style="margin: 0; color: #00ffcc; font-size: 10px; font-weight: bold; line-height: 1;">보유
-                                    스킬</span>
-                                <span style="font-size: 8px; color: gray; line-height: 1;">드래그하여 장착</span>
-                            </div>
-
-                            <!-- ★ 스킬 인벤토리: 가로 스크롤 제거, 한 줄 5칸, 세로 스크롤 활성화 -->
-                            <div id="skillListContainer"
-                                style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; overflow-y: scroll; overflow-x: hidden; flex: 1; min-height: 0; align-content: start; padding-right: 4px;">
-                                <!-- 스킬 아이콘들이 JS로 생성됨 -->
-                            </div>
-
-                            <!-- 사다리 퀵슬롯 장착칸 (HUD 연동) -->
-                            <div
-                                style="margin-top: 5px; padding-top: 5px; border-top: 1px solid #333; display: flex; justify-content: center;">
-                                <div
-                                    style="display: flex; border-top: 3px solid rgba(255,255,255,0.8); border-bottom: 3px solid rgba(255,255,255,0.8);">
-                                    <div class="deck-slot" id="deck-slot-0" data-idx="0"></div>
-                                    <div class="deck-slot" id="deck-slot-1" data-idx="1"></div>
-                                    <div class="deck-slot" id="deck-slot-2" data-idx="2"
-                                        style="background: rgba(0, 255, 255, 0.15); border: 2px solid #00ffff; box-shadow: inset 0 0 10px rgba(0,255,255,0.5);">
-                                    </div>
-                                    <div class="deck-slot" id="deck-slot-3" data-idx="3"></div>
-                                    <div class="deck-slot" id="deck-slot-4" data-idx="4"></div>
-                                </div>
+                        <div class="consumable-panel">
+                            <div class="consumable-heading"><strong>보유 소모품</strong><span>끌어 놓거나 선택 후 번호를 누르세요</span></div>
+                            <div id="consumableList" class="consumable-list"></div>
+                            <div class="consumable-slots" aria-label="소모품 퀵슬롯">
+                                <div class="consumable-slot" id="consumable-slot-0" data-index="0"><span class="consumable-number">1</span><span class="consumable-name">빈 슬롯</span><button type="button" class="consumable-clear" aria-label="1번 슬롯 비우기" hidden>×</button></div>
+                                <div class="consumable-slot" id="consumable-slot-1" data-index="1"><span class="consumable-number">2</span><span class="consumable-name">빈 슬롯</span><button type="button" class="consumable-clear" aria-label="2번 슬롯 비우기" hidden>×</button></div>
+                                <div class="consumable-slot" id="consumable-slot-2" data-index="2"><span class="consumable-number">3</span><span class="consumable-name">빈 슬롯</span><button type="button" class="consumable-clear" aria-label="3번 슬롯 비우기" hidden>×</button></div>
+                                <div class="consumable-slot" id="consumable-slot-3" data-index="3"><span class="consumable-number">4</span><span class="consumable-name">빈 슬롯</span><button type="button" class="consumable-clear" aria-label="4번 슬롯 비우기" hidden>×</button></div>
+                                <div class="consumable-slot" id="consumable-slot-4" data-index="4"><span class="consumable-number">5</span><span class="consumable-name">빈 슬롯</span><button type="button" class="consumable-clear" aria-label="5번 슬롯 비우기" hidden>×</button></div>
                             </div>
                         </div>
 
@@ -315,25 +287,26 @@
     <!-- [UTU v0.2.7 기능별 스크립트 모듈 로더 (캐시 방지 쿼리 파라미터 적용)] -->
     <!-- 1. 정적 데이터 모듈 -->
     <script src="data/maps.js?v=0.2.7.1108.6"></script>
-    <script src="data/jobs.js?v=0.2.7.1108.6"></script>
-    <script src="data/items.js?v=0.2.7.1108.6"></script>
+    <script src="data/jobs.js?v=0.2.4.1221.3"></script>
+    <script src="data/items.js?v=0.2.4.1221.3"></script>
 
     <!-- 2. 코어 및 게임 시스템 모듈 -->
-    <script src="js/core.js?v=0.2.7.1108.6"></script>
-    <script src="js/player-motion.js?v=0.2.4.1110.1"></script>
+    <script src="js/core.js?v=0.2.4.1221.3"></script>
+    <script src="js/player-motion.js?v=0.2.4.1221.3"></script>
     <script src="js/goblin-visual.js?v=0.2.4.1201.1"></script>
     <script src="js/world.js?v=0.2.7.1108.6"></script>
-    <script src="js/combat.js?v=0.2.4.1201.1"></script>
-    <script src="js/entities.js?v=0.2.4.1201.1"></script>
-    <script src="js/progression.js?v=0.2.7.1108.6"></script>
-    <script src="js/inventory.js?v=0.2.4.1220.1"></script>
+    <script src="js/combat.js?v=0.2.4.1221.3"></script>
+    <script src="js/entities.js?v=0.2.4.1221.3"></script>
+    <script src="js/progression.js?v=0.2.4.1221.3"></script>
+    <script src="js/inventory.js?v=0.2.4.1221.3"></script>
+    <script src="js/consumables.js?v=0.2.4.1221.4"></script>
     <script src="js/intro-music.js?v=0.2.7.1108.6"></script>
-    <script src="js/ui.js?v=0.2.4.1220.1"></script>
-    <script src="js/practice.js?v=0.2.4.1201.1"></script>
-    <script src="js/input.js?v=0.2.4.1202.2"></script>
+    <script src="js/ui.js?v=0.2.4.1221.4"></script>
+    <script src="js/practice.js?v=0.2.4.1221.3"></script>
+    <script src="js/input.js?v=0.2.4.1221.3"></script>
 
     <!-- 3. 메인 게임 루프 및 킥오프 모듈 -->
-    <script src="js/main.js?v=0.2.4.1202.2"></script>
+    <script src="js/main.js?v=0.2.4.1221.3"></script>
 
 </body>
 

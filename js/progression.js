@@ -1,4 +1,4 @@
-// [PROGRESSION: 플레이어 성장, 스탯, 전직 및 스킬 덱 빌딩 시스템]
+// [PROGRESSION: 플레이어 성장, 스탯 및 전직 시스템]
 
 // [MOD-014: 캐릭터 생성(스탯 분배 및 직업 선택) 로직]
 // [MOD-014-1: 육각형 레이더 차트 렌더링 (폭 150px 비율 초압축 최적화)]
@@ -20,7 +20,8 @@ function drawRadarChart(canvasId) {
     if (labelsContainer) labelsContainer.innerHTML = "";
     
     if (canvasId === "infoRadarCanvas") {
-        maxR = 52; 
+        const inPreparation = document.getElementById("inventoryUI")?.classList.contains("preparation-lobby");
+        maxR = inPreparation ? 110 : 52;
         fontSize = 10;
         textOffset = 18; 
     } else {
@@ -86,8 +87,11 @@ function drawRadarChart(canvasId) {
                 else if (i === 4) { alignX = "0%"; lx += 2; }
                 else if (i === 5) { alignX = "0%"; lx += 2; }
 
-                span.style.left = `${lx}px`;
-                span.style.top = `${ly}px`;
+                // 캔버스 내부 좌표를 화면에 표시되는 크기에 맞춰 변환합니다.
+                const displayWidth = rc.clientWidth || 150;
+                const displayHeight = rc.clientHeight || 205;
+                span.style.left = `${lx * displayWidth / w}px`;
+                span.style.top = `${ly * displayHeight / h}px`;
                 span.style.transform = `translate(${alignX}, ${alignY})`;
                 labelsContainer.appendChild(span);
             }
@@ -211,9 +215,8 @@ function renderClassList() {
             div.className = `class-item ${locked ? "locked" : ""} ${isSelected ? "selected" : ""}`;
             
             let normalDesc = job.normal ? `<br><small style="color:#aaa;">기본: ${job.normal.desc}</small>` : '';
-            let skillDesc = job.skill ? `<br><small style="color:#00ffcc;">스킬: ${job.skill.desc}</small>` : '';
             
-            div.innerHTML = `<div>${job.name} <small>(${job.desc})</small>${normalDesc}${skillDesc}</div>`;
+            div.innerHTML = `<div>${job.name} <small>(${job.desc})</small>${normalDesc}</div>`;
             div.onclick = () => toggleJob(job);
             list.appendChild(div);
         });
@@ -232,8 +235,6 @@ function finishGuildJoin() {
     
     const basicJob = player.acquiredJobs.find(j => j.type === "basic");
     player.job = basicJob ? basicJob.name : "견습 기사";
-    player.currentSkillIdx = 0;
-    player.aimingSkill = null;
 
     player.maxHp = player.stats.hp * 3;
     player.currentHp = player.maxHp;
@@ -292,162 +293,4 @@ function updatePlayerTotalStats() {
     drawRadarChart("infoRadarCanvas");
 }
 
-// (useSkillBook은 inventory.js에 통합 관리됩니다)
 
-// [MOD-025: 스킬 덱 드래그 앤 드롭 세팅 로직]
-let dragSkillState = { active: false, skillObj: null, ghostEl: null, sourceIdx: -1 };
-
-function renderSkillUI() {
-    const list = document.getElementById("skillListContainer");
-    if (!list) return;
-    list.innerHTML = "";
-    
-    let equippedIds = player.quickSlots.filter(s => s !== null).map(s => s.id);
-    
-    // 1. 보유 스킬 리스트업
-    player.unlockedSkills.forEach(skillId => {
-        let skill = MOCK_SKILLS[skillId];
-        if (!skill) return;
-        
-        if (equippedIds.includes(skill.id)) return; 
-
-        let div = document.createElement("div");
-        div.className = "skill-icon";
-        div.style.position = "relative"; 
-        div.innerText = skill.name;
-        
-        if (player.newlyAcquiredSkills.includes(skill.id)) {
-            let badge = document.createElement("div");
-            badge.className = "noti-badge";
-            badge.innerText = "!";
-            badge.style.top = "-6px";
-            badge.style.right = "-6px";
-            badge.style.width = "14px";
-            badge.style.height = "14px";
-            badge.style.fontSize = "10px";
-            div.appendChild(badge);
-        }
-
-        const clearBadge = () => {
-            let idx = player.newlyAcquiredSkills.indexOf(skill.id);
-            if (idx > -1) {
-                player.newlyAcquiredSkills.splice(idx, 1);
-                let b = div.querySelector('.noti-badge');
-                if (b) b.remove();
-            }
-        };
-        
-        div.addEventListener("mouseenter", clearBadge);
-        div.addEventListener("touchstart", clearBadge, { passive: true });
-
-        div.onmousedown = (e) => { clearBadge(); startSkillDrag(e, skill, -1); };
-        div.ontouchstart = (e) => { clearBadge(); startSkillDrag(e, skill, -1); };
-        
-        list.appendChild(div);
-    });
-
-    // 2. 5칸 스킬 덱 슬롯 렌더링
-    for (let i = 0; i < 5; i++) {
-        let slot = document.getElementById("deck-slot-" + i);
-        if (!slot) continue;
-        slot.innerHTML = "";
-        
-        let skill = player.quickSlots[i];
-        if (skill) {
-            let div = document.createElement("div");
-            div.className = "skill-icon";
-            div.style.width = "100%";
-            div.style.height = "100%";
-            div.style.border = "none";
-            div.innerText = skill.name;
-            
-            div.onmousedown = (e) => startSkillDrag(e, skill, i);
-            div.ontouchstart = (e) => startSkillDrag(e, skill, i);
-            
-            slot.appendChild(div);
-        }
-    }
-}
-
-function startSkillDrag(e, skillObj, sourceIdx) {
-    if (dragSkillState.active) return;
-    dragSkillState.active = true;
-    dragSkillState.skillObj = skillObj;
-    dragSkillState.sourceIdx = sourceIdx;
-
-    let ghost = document.createElement("div");
-    ghost.className = "skill-icon skill-ghost";
-    ghost.innerText = skillObj.name;
-    document.body.appendChild(ghost);
-    dragSkillState.ghostEl = ghost;
-
-    moveSkillGhost(e);
-
-    document.addEventListener("mousemove", moveSkillGhost);
-    document.addEventListener("touchmove", moveSkillGhost, { passive: false });
-    document.addEventListener("mouseup", endSkillDrag);
-    document.addEventListener("touchend", endSkillDrag);
-}
-
-function moveSkillGhost(e) {
-    if (!dragSkillState.active || !dragSkillState.ghostEl) return;
-    let clientX = e.type.includes("touch") ? e.touches[0].clientX : e.clientX;
-    let clientY = e.type.includes("touch") ? e.touches[0].clientY : e.clientY;
-    
-    dragSkillState.ghostEl.style.left = clientX + "px";
-    dragSkillState.ghostEl.style.top = clientY + "px";
-
-    for (let i = 0; i < 5; i++) {
-        let slot = document.getElementById("deck-slot-" + i);
-        if (!slot) continue;
-        let rect = slot.getBoundingClientRect();
-        if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-            slot.classList.add("highlight");
-        } else {
-            slot.classList.remove("highlight");
-        }
-    }
-}
-
-function endSkillDrag(e) {
-    if (!dragSkillState.active) return;
-
-    document.removeEventListener("mousemove", moveSkillGhost);
-    document.removeEventListener("touchmove", moveSkillGhost);
-    document.removeEventListener("mouseup", endSkillDrag);
-    document.removeEventListener("touchend", endSkillDrag);
-
-    let clientX = e.type.includes("touch") ? (e.changedTouches[0] ? e.changedTouches[0].clientX : 0) : e.clientX;
-    let clientY = e.type.includes("touch") ? (e.changedTouches[0] ? e.changedTouches[0].clientY : 0) : e.clientY;
-
-    let droppedOnSlot = false;
-
-    for (let i = 0; i < 5; i++) {
-        let slot = document.getElementById("deck-slot-" + i);
-        if (!slot) continue;
-        slot.classList.remove("highlight");
-        
-        let rect = slot.getBoundingClientRect();
-        if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-            if (dragSkillState.sourceIdx !== -1) {
-                let temp = player.quickSlots[i];
-                player.quickSlots[i] = dragSkillState.skillObj;
-                player.quickSlots[dragSkillState.sourceIdx] = temp;
-            } else {
-                player.quickSlots[i] = dragSkillState.skillObj;
-            }
-            droppedOnSlot = true;
-        }
-    }
-
-    if (!droppedOnSlot && dragSkillState.sourceIdx !== -1) {
-        player.quickSlots[dragSkillState.sourceIdx] = null;
-    }
-
-    dragSkillState.ghostEl.remove();
-    dragSkillState.active = false;
-    
-    renderSkillUI();
-    if (typeof updateQuickSlotUI === "function") updateQuickSlotUI();
-}
-// [MOD-025-END]

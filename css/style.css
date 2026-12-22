@@ -102,8 +102,6 @@ body.loot-chest-open .inv-sections-container { width: 344px; }
 .slot-subWeapon { top: 53px; left: 96px; }
 .slot-shoes { top: 91px; left: 58px; }
 
-.slot-throwable { top: 94px; left: 99px; width: 28px; height: 28px; }
-.slot-throwable::after { content: "투척"; position: absolute; bottom: -16px; font-size: 9px; color: #888; }
 
 /* 아티팩트 영역 압축 */
 #artifactSection { display: flex; gap: 3px; justify-content: center; align-items: flex-end; height: 55px; padding-bottom: 8px; background: #222; border-bottom: 2px solid #333; position: relative; box-sizing: border-box; }
@@ -173,36 +171,6 @@ body.loot-chest-open .inv-sections-container { width: 344px; }
 }
 /* [MOD-002-7-END] */
 
-/* [MOD-002-7-1: 스킬창 드래그 스틱 (스크롤바) 스타일] */
-#skillListContainer {
-    scrollbar-width: thin;
-    scrollbar-color: #888 #111;
-}
-#skillListContainer::-webkit-scrollbar {
-    width: 10px !important;
-    display: block !important;
-}
-#skillListContainer::-webkit-scrollbar-track {
-    background: #151515 !important;
-    border-radius: 5px;
-    border: 1px solid #333;
-}
-#skillListContainer::-webkit-scrollbar-thumb {
-    background: #666 !important;
-    border-radius: 5px;
-    border: 1px solid #aaa !important;
-    min-height: 25px;
-    cursor: grab;
-}
-#skillListContainer::-webkit-scrollbar-thumb:hover {
-    background: gold !important;
-    border-color: #fff !important;
-}
-#skillListContainer::-webkit-scrollbar-thumb:active {
-    background: #ffaa00 !important;
-    cursor: grabbing;
-}
-
 /* [MOD-002-8: 아이템 정보 툴팁 창] */
 .item-tooltip {
     position: fixed; display: none; background: rgba(10, 10, 15, 0.95);
@@ -239,8 +207,6 @@ body.loot-chest-open .inv-sections-container { width: 344px; }
 .vpad-btn:active { background: rgba(255, 255, 255, 0.4); }
 
 #vpad-atk { right: 4vmin; bottom: 6vmin; width: 16vmin; height: 16vmin; font-size: 3.5vmin; border-color: #ff5555; }
-#vpad-skill { right: 23vmin; bottom: 4vmin; width: 14vmin; height: 14vmin; font-size: 3vmin; border-color: #55ff55; }
-#vpad-r { right: 5vmin; bottom: 25vmin; width: 11vmin; height: 11vmin; font-size: 2.5vmin; border-color: #ffaa00; }
 #vpad-e { right: 21vmin; bottom: 21vmin; width: 10vmin; height: 10vmin; font-size: 2.2vmin; border-color: #aaaaaa; }
 #vpad-jump { right: 41vmin; bottom: 5vmin; width: 12vmin; height: 12vmin; padding: 0; font-size: 2.8vmin; border-color: #e6c773; touch-action: none; }
 #vpad-e.vpad-chest { border-color: gold !important; color: gold !important; background: rgba(40, 30, 0, 0.75) !important; box-shadow: 0 0 10px rgba(255, 215, 0, 0.6); }
@@ -291,89 +257,28 @@ body.loot-chest-open .inv-sections-container { width: 344px; }
     z-index: 6;
 }
 
-/* [MOD-003-3: 가로형 5칸 사다리 퀵슬롯 UI (페이드아웃 + 딸깍 애니메이션)] */
-#quick-slot-wrapper {
-    position: fixed; 
-    bottom: 4vmin; 
-    left: 50%; transform: translateX(-50%);
-    display: flex; justify-content: center; align-items: center;
-    z-index: 9000;
-    pointer-events: none;
-    
-    border-top: 3px solid rgba(255, 255, 255, 0.8);
-    border-bottom: 3px solid rgba(255, 255, 255, 0.8);
-    background: rgba(0, 0, 0, 0.4);
-    padding: 0; 
-    
-    /* ★ 핵심: 사다리 전체(뼈대 포함)가 양끝에서 15% 지점부터 자연스럽게 투명해지는 마스크 효과 */
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%);
-}
-
-.q-slot-ladder {
-    width: 10vmin; height: 10vmin;
-    border-right: 2px solid rgba(255, 255, 255, 0.6);
-    display: flex; align-items: center; justify-content: center;
-    
-    /* ★ 핵심: '슥~' 미끄러지는 대신, 0.15초 만에 기계적으로 '딸깍!' 하고 튕기듯 달라붙는 탄성 곡선 */
-    transition: all 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    pointer-events: auto; cursor: pointer;
-    box-sizing: border-box;
-    position: relative;
-}
-#q-slot-0 { border-left: 2px solid rgba(255, 255, 255, 0.6); }
-
-.q-slot-inner {
-    text-align: center; color: white;
-    font-size: 1.6vmin; font-weight: bold; pointer-events: none;
-    text-shadow: 1px 1px 2px black;
-    transition: all 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-/* 중앙 네온 발광 칸 */
-.q-slot-center {
-    width: 12vmin; height: 12vmin;
-    background: rgba(0, 255, 255, 0.15); 
-    border: 3px solid #00ffff !important; 
-    box-shadow: inset 0 0 15px rgba(0, 255, 255, 0.8), 0 0 25px rgba(0, 255, 255, 0.9);
-    z-index: 10;
-    margin: -1vmin 0; 
-}
-.q-slot-center .q-slot-inner { 
-    font-size: 2.2vmin; 
-    color: #ffffff; 
-    text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff, 0 0 30px #00ffff; 
-}
-
-/* 양옆 대기 스킬 */
-.q-slot-side { opacity: 0.8; z-index: 5; background: rgba(0, 0, 0, 0.3); } 
-
-/* 극좌/극우 사라지는 스킬 (투명도 대폭 낮춤) */
-.q-slot-far { opacity: 0.1; z-index: 1; background: transparent; }  
-/* [MOD-003-3-END] */
-
-/* [MOD-024: 스킬 덱 빌딩 UI 스타일] */
-.skill-icon { 
-    width: 40px; height: 40px; background: #222; border: 2px solid #666; border-radius: 5px; 
-    display: flex; align-items: center; justify-content: center; 
-    color: white; font-size: 10px; font-weight: bold; cursor: grab; user-select: none; 
-    transition: 0.2s; box-sizing: border-box; box-shadow: inset 0 0 5px rgba(0,0,0,0.8);
-}
-.skill-icon:hover { border-color: #00ffcc; background: #333; }
-
-/* 덱 장착 사다리 슬롯 */
-.deck-slot { 
-    width: 44px; height: 44px; border-right: 2px solid rgba(255,255,255,0.6); 
-    display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: rgba(0,0,0,0.5);
-}
-.deck-slot:first-child { border-left: 2px solid rgba(255,255,255,0.6); }
-.deck-slot.highlight { background: rgba(0, 255, 255, 0.3); border-color: #00ffff; }
-
-.skill-ghost { 
-    position: fixed; pointer-events: none; opacity: 0.9; z-index: 9999; 
-    transform: translate(-50%, -50%); box-shadow: 0 10px 20px rgba(0,0,0,0.8);
-}
-/* [MOD-024-END] */
+/* 소모품 숫자키와 인벤토리 연결 */
+#quick-slot-wrapper { position: fixed; bottom: 4vmin; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; z-index: 9000; }
+.consumable-hud-slot, .consumable-slot { position: relative; box-sizing: border-box; border: 1px solid #a29271; background: rgba(22, 20, 18, .9); color: white; display: flex; align-items: center; justify-content: center; text-align: center; }
+.consumable-hud-slot { width: clamp(48px, 8vmin, 70px); height: clamp(48px, 8vmin, 70px); cursor: pointer; touch-action: manipulation; }
+.consumable-number { position: absolute; top: 2px; left: 4px; color: #f4cc77; font-weight: bold; font-size: 12px; }
+.consumable-name { padding: 12px 2px 2px; font-size: 10px; overflow-wrap: anywhere; }
+.consumable-hud-slot.empty .consumable-name, .consumable-slot.empty .consumable-name { color: #888; }
+.consumable-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 10px 6px; overflow: hidden; }
+.consumable-heading { display: flex; justify-content: space-between; gap: 5px; border-bottom: 1px solid #444; padding-bottom: 3px; color: #e6c773; font-size: 10px; }
+.consumable-heading span { color: #aaa; font-size: 9px; }
+.consumable-list { display: grid; grid-template-columns: repeat(7, 40px); grid-auto-rows: 40px; align-content: start; overflow-y: auto; flex: 1; min-height: 0; margin: 4px 0; border: 1px solid #555; background-color: #171717; background-image: linear-gradient(#555 1px, transparent 1px), linear-gradient(90deg, #555 1px, transparent 1px); background-size: 40px 40px; }
+.consumable-item { position: relative; box-sizing: border-box; width: 40px; height: 40px; padding: 1px; border: 1px solid #a29271; color: white; font-size: 10px; font-weight: bold; text-shadow: 1px 1px 2px #000; cursor: grab; touch-action: none; user-select: none; }
+.consumable-item img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
+.consumable-item-label { display: block; overflow-wrap: anywhere; line-height: 1.1; pointer-events: none; }
+.consumable-item.selected { outline: 2px solid #f1cf71; outline-offset: -2px; }
+.consumable-item.drag-source { opacity: .35; }
+.consumable-drag-ghost { position: fixed; z-index: 20000; pointer-events: none; opacity: .9; box-shadow: 0 8px 16px #000a; }
+.consumable-empty-message { grid-column: 1 / -1; color: #aaa; font-size: 10px; padding: 12px 4px; }
+.consumable-slots { display: flex; justify-content: center; gap: 3px; border-top: 1px solid #444; padding-top: 5px; }
+.consumable-slot { width: 50px; height: 48px; cursor: pointer; }
+.consumable-clear { position: absolute; top: 0; right: 0; padding: 0 3px; border: 0; background: transparent; color: #ddd; cursor: pointer; }
+.consumable-clear[hidden] { display: none; }
 
 /* [가방 슬롯 바 및 인벤토리 섹션 시스템] */
 .bag-slot-bar {

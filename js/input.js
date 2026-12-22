@@ -2,13 +2,6 @@
 
 // [MOD-016: 입력 이벤트 리스너]
         // [MOD-016-1: 단축키 및 슬롯 클릭 처리]
-        function selectQuickSlot(index) {
-            if (gameState !== "playing" || player.dashTimer > 0) return;
-            player.currentQuickSlotIdx = index;
-            player.aimingSkill = null; 
-            if (typeof updateQuickSlotUI === "function") updateQuickSlotUI();
-        }
-
         window.addEventListener("keydown", (e) => {
             if (e.key === "Escape") {
                 if (typeof handleEscAction === "function") handleEscAction();
@@ -30,14 +23,6 @@
             keys[e.key] = true;
             if (e.key.length === 1) keys[e.key.toLowerCase()] = true;
 
-            // [R키: 스킬 퀵슬롯 우측 회전]
-            const isRKey = e.code === "KeyR" || (e.key && (e.key.toLowerCase() === 'r' || e.key === 'ㄱ'));
-            if (isRKey && gameState === "playing") handleRKey();
-
-            // [E키: 스킬 퀵슬롯 좌측 회전]
-            const isEKey = e.code === "KeyE" || (e.key && (e.key.toLowerCase() === 'e' || e.key === 'ㄷ'));
-            if (isEKey && gameState === "playing") handleEKey();
-            
             if (e.key.toLowerCase() === 'f' && gameState === "playing") {
                 if (player.jump) return;
                 if (targetedFieldItem) {
@@ -73,9 +58,10 @@
                 }
             }
             
-            // 숫자키 1~5로 스킬 덱 직접 선택
-            if (gameState === "playing") {
-                if (e.key >= '1' && e.key <= '5') { selectQuickSlot(parseInt(e.key) - 1); }
+            // 번호키는 등록한 소모품을 바로 사용합니다.
+            if (gameState === "playing" && /^[1-5]$/.test(e.key) && !e.repeat &&
+                !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement) && !e.target.isContentEditable) {
+                useConsumableSlot(Number(e.key) - 1);
             }
         });
 
@@ -86,28 +72,6 @@
 
         window.addEventListener("contextmenu", (e) => { e.preventDefault(); });
 
-        // 화면 5칸을 클릭/터치 시 중앙으로 불러오기
-        for (let i = 0; i < 5; i++) {
-            let el = document.getElementById("q-slot-" + i);
-            if (el) {
-                const triggerIdx = () => {
-                    if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
-                    const N = player.quickSlots.length;
-                    const centerIdx = player.currentQuickSlotIdx;
-                    const displayIndices = [
-                        (centerIdx - 2 + N) % N,
-                        (centerIdx - 1 + N) % N,
-                        centerIdx,
-                        (centerIdx + 1) % N,
-                        (centerIdx + 2) % N
-                    ];
-                    // 클릭한 위치에 해당하는 실제 스킬 인덱스로 장전
-                    selectQuickSlot(displayIndices[i]); 
-                };
-                el.addEventListener("touchstart", (e) => { e.preventDefault(); triggerIdx(); });
-                el.addEventListener("mousedown", (e) => { e.preventDefault(); triggerIdx(); });
-            }
-        }
         // [MOD-016-1-END]
 
         // [MOD-016-2: 마우스 상태 및 상호작용/전투 처리]
@@ -166,7 +130,6 @@
             // 1) 우클릭 누름 -> 가까운 몬스터를 타깃으로 선택
             if (isRightClick) { 
                 if (typeof cancelBowCharging === "function") cancelBowCharging();
-                player.aimingSkill = null;
                 selectClosestMonsterTarget();
                 return true; 
             }
@@ -310,9 +273,6 @@
             isRightMouseDown = false;
             player.lockedTarget = null;
             if (typeof cancelBowCharging === "function") cancelBowCharging();
-            if (player && player.aimingSkill) {
-                player.aimingSkill = null;
-            }
         });
 
         // 모바일 터치 탭 지원: 캔버스 터치 시 상자 네모 및 오브젝트 탭 상호작용
@@ -332,8 +292,6 @@
             const stickBase = document.getElementById("vpad-stick-base");
             const stickKnob = document.getElementById("vpad-stick-knob");
             const btnAtk = document.getElementById("vpad-atk");
-            const btnSkill = document.getElementById("vpad-skill");
-            const btnR = document.getElementById("vpad-r");
             const btnE = document.getElementById("vpad-e");
             const btnJump = document.getElementById("vpad-jump");
 
@@ -426,22 +384,6 @@
             if(btnAtk) btnAtk.addEventListener("touchcancel", () => {
                 if(isPracticeRoom()) cancelBowCharging();
             });
-            if(btnSkill) btnSkill.addEventListener("touchstart", (e) => { 
-                if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
-                e.preventDefault();
-                isRightMouseDown = true;
-                if (typeof cancelBowCharging === "function") cancelBowCharging();
-                aimCurrentQuickSlot();
-            });
-            if(btnSkill) for(const eventName of ["touchend","touchcancel"]) btnSkill.addEventListener(eventName,()=>{
-                isRightMouseDown = false;
-                if (player && player.aimingSkill) player.aimingSkill = null;
-            });
-            if(btnR) btnR.addEventListener("touchstart", (e) => { 
-                if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
-                e.preventDefault(); handleRKey(); 
-            });
-            
             if(btnE) btnE.addEventListener("touchstart", (e) => {
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
                 e.preventDefault();

@@ -47,7 +47,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.4.1220.1</div>
+            <div class="title-version">v0.2.4.1221.4</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -86,34 +86,30 @@ animScreen.innerHTML = `
         `;
 document.body.appendChild(animScreen);
 
-// [4단계: 모드 선택과 출정 준비 로비]
+// [4단계: 로비와 던전 준비 화면]
 const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div class="lobby-version">v0.2.4.1220.1</div>
+            <div class="lobby-version">v0.2.4.1221.4</div>
             <div class="lobby-shell">
                 <header class="lobby-heading">
-                    <h2>출정 준비</h2>
+                    <h2>로비</h2>
                     <p id="lobbyWelcomeMsg">환영합니다, 플레이어님</p>
                 </header>
-                <nav class="lobby-layout" aria-label="로비 메뉴">
-                    <div class="lobby-modes">
-                        <button type="button" id="lobbyOnlineButton" class="lobby-mode lobby-mode-online" onclick="enterWorld()">
-                            <span class="lobby-mode-label"><strong>온라인</strong><small>던전 입장</small></span>
-                        </button>
-                        <button type="button" class="lobby-mode lobby-mode-story" disabled>
-                            <span class="lobby-mode-label"><strong>스토리</strong><small>준비 중</small></span>
-                        </button>
-                    </div>
-                    <button type="button" class="lobby-menu lobby-map" disabled><strong>맵 제작</strong><small>준비 중</small></button>
-                    <div class="lobby-submenu">
-                        <button type="button" id="lobbyStorageButton" class="lobby-menu" onclick="openStorage()"><strong>창고</strong><small>장비와 소지품 준비</small></button>
-                        <button type="button" id="lobbyPracticeButton" class="lobby-menu" onclick="enterPracticeRoom()"><strong>연습장</strong><small>전투와 장비 시험</small></button>
-                        <button type="button" class="lobby-menu" disabled><strong>설정</strong><small>준비 중</small></button>
-                        <button type="button" class="lobby-menu" disabled><strong>컬렉션</strong><small>준비 중</small></button>
-                    </div>
-                </nav>
-                <p class="lobby-instructions">창고에서 장비를 준비한 뒤 온라인을 선택하세요.</p>
+                <div class="lobby-layout">
+                    <nav class="lobby-navigation" aria-label="로비 메뉴">
+                        <button type="button" id="lobbyOnlineButton" class="lobby-menu lobby-play" onclick="openPreparationLobby()">플레이</button>
+                        <button type="button" id="lobbyStorageButton" class="lobby-menu" onclick="openStorage()">창고</button>
+                        <button type="button" id="lobbyPracticeButton" class="lobby-menu" onclick="enterPracticeRoom()">연습장</button>
+                        <button type="button" class="lobby-menu" disabled>설정</button>
+                        <button type="button" class="lobby-menu" disabled>개발자</button>
+                    </nav>
+                    <section class="lobby-weapons" aria-label="무기 표시">
+                        <div class="lobby-weapon-card lobby-weapon-side"><span>무기 3</span></div>
+                        <div class="lobby-weapon-card lobby-weapon-main"><span>무기 1</span></div>
+                        <div class="lobby-weapon-card lobby-weapon-side"><span>무기 2</span></div>
+                    </section>
+                </div>
             </div>
         `;
 document.body.appendChild(lobbyScreen);
@@ -246,7 +242,25 @@ function skipIntroToLobby() {
     lobbyScreen.classList.remove("hidden-screen");
 }
 
-// [로직 4] 창고에서 준비한 장비 그대로 던전에 입장합니다.
+// 로비의 플레이는 기존 창고·장비 화면을 던전 준비 화면으로 엽니다.
+function openPreparationLobby() {
+    if (gameState !== "lobby" || storageOpenedFromLobby || dragItemState.active || consumableDragState.active) return;
+    openStorage();
+    const inventoryUI = document.getElementById("inventoryUI");
+    inventoryUI.classList.add("preparation-lobby");
+    lobbyScreen.classList.add("hidden-screen");
+    autoScaleInventory();
+    drawRadarChart("infoRadarCanvas");
+}
+
+function enterDungeonFromPreparation() {
+    if (!document.getElementById("inventoryUI").classList.contains("preparation-lobby") ||
+        dragItemState.active || consumableDragState.active || itemPressState) return;
+    closeUI();
+    enterWorld();
+}
+
+// [로직 4] 준비 화면에서 장비한 상태 그대로 던전에 입장합니다.
 window.enterWorld = function () {
     if (gameState !== "lobby" || storageOpenedFromLobby) return;
     keys = {};
@@ -341,7 +355,7 @@ function toggleRightPanelView() {
         currentRightView = 'enchant';
         viewInv.style.display = 'none'; viewEnc.style.display = 'flex';
         btn.innerHTML = '&laquo;';
-        if (typeof renderSkillUI === 'function') renderSkillUI();
+        if (typeof renderConsumableUI === 'function') renderConsumableUI();
     } else {
         currentRightView = 'inventory';
         viewInv.style.display = 'block'; viewEnc.style.display = 'none';
@@ -357,14 +371,16 @@ function toggleRightPanelView() {
 
 // [인챈트 팝업 및 처리 로직은 js/inventory.js로 분리되었습니다.]
 function closeUI() {
-    if (typeof dragItemState !== "undefined" && dragItemState.active) return;
+    if ((typeof dragItemState !== "undefined" && dragItemState.active) ||
+        (typeof consumableDragState !== "undefined" && consumableDragState.active)) return;
     if (typeof closeLootChest === "function") closeLootChest();
+    const inventoryUI = document.getElementById("inventoryUI");
+    const wasPreparation = inventoryUI.classList.contains("preparation-lobby");
     const returnToLobbyScreen = storageOpenedFromLobby;
     storageOpenedFromLobby = false;
     gameState = returnToLobbyScreen ? "lobby" : "playing";
-    const inventoryUI = document.getElementById("inventoryUI");
     inventoryUI.style.display = "none";
-    inventoryUI.classList.remove("lobby-storage");
+    inventoryUI.classList.remove("lobby-storage", "preparation-lobby");
 
     let sp = document.getElementById("storagePanel");
     if (sp) sp.style.display = "none";
@@ -377,7 +393,8 @@ function closeUI() {
     updateNotiBadges();
     if (returnToLobbyScreen) {
         keys = {};
-        document.getElementById("lobbyStorageButton").focus();
+        if (wasPreparation) lobbyScreen.classList.remove("hidden-screen");
+        document.getElementById(wasPreparation ? "lobbyOnlineButton" : "lobbyStorageButton").focus();
     }
 }
 
@@ -393,7 +410,7 @@ function closeUI() {
         });
 
         invUI.addEventListener("mouseup", (e) => {
-            if (isBackdropClick && e.target === invUI) {
+            if (isBackdropClick && e.target === invUI && !invUI.classList.contains("preparation-lobby")) {
                 if (typeof dragItemState === "undefined" || !dragItemState.active) {
                     closeUI();
                 }
@@ -407,7 +424,7 @@ function closeUI() {
         }, { passive: true });
 
         invUI.addEventListener("touchend", (e) => {
-            if (isBackdropTouch && e.target === invUI) {
+            if (isBackdropTouch && e.target === invUI && !invUI.classList.contains("preparation-lobby")) {
                 if (typeof dragItemState === "undefined" || !dragItemState.active) {
                     closeUI();
                 }
@@ -430,11 +447,12 @@ function autoScaleInventory() {
     // [버그수정] 창고가 열려있을 때만 860, 일반 가방 및 [>>>] 인챈트 화면에서는 520으로 고정하여 창 크기 유지
     let baseW = gameState === 'storage' ? 860 : 520;
     const lootOpen = typeof activeLootChest !== 'undefined' && activeLootChest;
-    if (lootOpen) baseW = container.offsetWidth;
-    const baseH = lootOpen ? container.offsetHeight : 450;
+    const preparationOpen = document.getElementById("inventoryUI")?.classList.contains("preparation-lobby");
+    if (lootOpen || preparationOpen) baseW = container.offsetWidth;
+    const baseH = lootOpen || preparationOpen ? container.offsetHeight : 450;
 
     const scaleX = (window.innerWidth * 0.9) / baseW;
-    const scaleY = (window.innerHeight * 0.9) / baseH;
+    const scaleY = (window.innerHeight * (preparationOpen ? 0.72 : 0.9)) / baseH;
     let scale = Math.min(scaleX, scaleY);
     scale = (storageOpenedFromLobby || (typeof activeLootChest !== 'undefined' && activeLootChest))
         ? Math.max(0.25, Math.min(scale, 1.8))

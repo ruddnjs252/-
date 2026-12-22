@@ -100,24 +100,6 @@ const ITEM_DB = {
         enchantEffect: { type: "split", name: "분열" },
         desc: "활에 바르면 발사 순간 1개의 화살이 3개로 분열되어 부채꼴로 발사된다."
     },
-    // ★ 신규 아이템: 스킬북
-    "book_teleport": { 
-        name: "스킬북: 순간이동", 
-        type: "skillbook", 
-        skillId: "teleport",
-        shape: [[1]], 
-        color: "rgba(100, 50, 200, 0.9)", 
-        desc: "사용 시 [순간이동] 스킬을 습득한다.<br><span style='color:gold;'>(PC: 더블클릭 / 모바일: 두번 연속 터치)</span>"
-    },
-    // ★ 활 전용 스킬북: 속공
-    "book_rapid_shot": {
-        name: "스킬북: 속공",
-        type: "skillbook",
-        skillId: "rapid_shot",
-        shape: [[1]],
-        color: "#ff9800",
-        desc: "사용 시 [속공] 스킬을 습득한다.<br><span style='color:gold;'>(3발의 화살을 강력한 파워로 순간 연속 발사)</span>"
-    },
     // ★ 가방 아이템 3종
     "bag_small": {
         name: "소형 가방",

@@ -87,30 +87,24 @@ let player = {
     stats: { hp: 3, str: 3, dex: 3, mana: 3, stamina: 3, charm: 3 }, 
     baseStats: { hp: 3, str: 3, dex: 3, mana: 3, stamina: 3, charm: 3 }, // <-- [핵심 수정] 한글 스탯명을 모두 영어로 통일!
     equipment: { 
-        head: null, mainWeapon: null, chest: null, subWeapon: null, shoes: null, throwable: null,
+        head: null, mainWeapon: null, chest: null, subWeapon: null, shoes: null,
         artifact_0: null, artifact_1: null, artifact_2: null, artifact_3: null, artifact_4: null
     },
     job: "무소속", 
     acquiredJobs: [], 
-    currentSkillIdx: 0,
-    skillCooldowns: {}, 
+    consumableSlots: [null, null, null, null, null],
     level: 1, exp: 0, maxExp: 100, 
     maxHp: 9, currentHp: 9, 
     maxStamina: 9, currentStamina: 9, staminaRegenTimer: 0, 
     maxMana: 9, currentMana: 9, 
     knockbackDirX: 0, knockbackDirY: 0, 
-    dashSpeed: 0, dashDirX: 0, dashDirY: 0, dashTimer: 0, 
-    targetX: 0, targetY: 0, 
-    activeSkillType: null, 
-    aimingSkill: null, 
-    currentQuickSlotIdx: 0, 
     lockedTarget: null 
 };
 
 // [MOD-010-3: 시스템, 퀘스트, 이펙트 등 전역 관리 변수]
 let quest = { active: false, target: 10, current: 0 }; // 퀘스트 진행 상태
 let floatingTexts = []; // 데미지, 타겟팅 텍스트 등 공중에 뜨는 글자 관리
-let visualEffects = []; // 스킬 타격 이펙트 (원형 파티클 등) 관리
+let visualEffects = []; // 타격 이펙트 (원형 파티클 등) 관리
 let projectiles = []; // 원거리 발사체(화살 등) 관리
 let inventory = []; // 플레이어 가방 (그리드 연동)
 let equipment = []; // 장착 중인 장비

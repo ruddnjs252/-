@@ -52,7 +52,7 @@ function consumePlayerLandingEvent() {
 
 function startPlayerJump() {
     if (gameState !== "playing" || (typeof isMenuOpen !== "undefined" && isMenuOpen) ||
-        player.jump || player.dashTimer > 0 || attackTimer > 0 || player.currentHp <= 0) return false;
+        player.jump || attackTimer > 0 || player.currentHp <= 0) return false;
     const input = getPlayerMoveInput();
     const x = input.moving ? input.x : player.moveDirX;
     const y = input.moving ? input.y : player.moveDirY;
@@ -63,7 +63,6 @@ function startPlayerJump() {
     player.lastLanding = null;
     player.walkTimer = 0;
     player.sprintTimer = 0;
-    player.aimingSkill = null;
     if (typeof cancelBowCharging === "function") cancelBowCharging();
     return true;
 }
@@ -112,7 +111,7 @@ function advancePlayerJump(milliseconds) {
 function updatePlayerFacing(aimAngle) {
     if (player.jump) {
         player.facing = player.jump.facing;
-    } else if (gameState === "playing" && (isRightMouseDown || player.aimingSkill || attackTimer > 0 || isBowCharging)) {
+    } else if (gameState === "playing" && (isRightMouseDown || attackTimer > 0 || isBowCharging)) {
         player.facing = getPlayerFacing(Math.cos(aimAngle), Math.sin(aimAngle));
     }
 }

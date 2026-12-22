@@ -144,12 +144,6 @@
             let pCenterY = player.y;
             const playerRadius = player.width / 2;
             
-            const activeSkill = typeof getActiveQuickSlotSkill === "function" ? getActiveQuickSlotSkill() : null;
-
-            for (let sId in player.skillCooldowns) {
-                if (player.skillCooldowns[sId] > 0) player.skillCooldowns[sId]--;
-            }
-
             if (gameState === "playing") {
                 const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
                 let wMouseX = (mouseX / curZoom) + camera.x;
@@ -210,32 +204,6 @@
                     const next = advancePlayerJump(typeof isMenuOpen !== "undefined" && isMenuOpen ? 0 : motionDelta);
                     nextX = next.x;
                     nextY = next.y;
-                } else if (player.dashTimer > 0) {
-                    player.dashTimer--;
-                    nextX += player.dashDirX * player.dashSpeed;
-                    nextY += player.dashDirY * player.dashSpeed;
-
-                    if (player.activeSkillType === "charge") {
-                        const distToTarget = Math.hypot((player.targetX) - nextX, (player.targetY) - nextY);
-                        if (distToTarget <= player.dashSpeed) {
-                            nextX = player.targetX; nextY = player.targetY; player.dashTimer = 0;
-                        }
-                    }
-
-                    if (nextX - playerRadius <= 0 || nextX + playerRadius >= WORLD_WIDTH || nextY - playerRadius <= 0 || nextY + playerRadius >= WORLD_HEIGHT || checkObstacleCollision(nextX - playerRadius, nextY - playerRadius)) {
-                        player.dashTimer = 0; nextX = player.x; nextY = player.y; 
-                    }
-
-                    if ((player.activeSkillType === "charge" || player.activeSkillType === "leap_attack") && getCombatEnemies().length) {
-                        const gobList = getCombatEnemies();
-                        gobList.forEach(gob => {
-                            if (!gob.active) return;
-                            if (Math.hypot(nextX - gob.x, nextY - gob.y) < playerRadius + gob.size/2) {
-                                const dmg = (player.stats.str * 3) + (activeSkill ? activeSkill.bonusDmg : 0);
-                                applyDamageToGoblin(dmg, gob);
-                            }
-                        });
-                    }
                 } else {
                     const moveInput = getPlayerMoveInput();
                     const isMoving = moveInput.moving;
@@ -936,10 +904,6 @@
                 ctx.save();
                 ctx.imageSmoothingEnabled = false; // 도트 픽셀 아트 선명도 유지
 
-                if (player.dashTimer > 0) {
-                    ctx.globalAlpha = 0.7; // 대시 중 잔상 느낌
-                }
-
                 withPlayerBodyTransform(ctx, pCenterX, pCenterY, playerPose,
                     () => drawPlayerSprite(ctx, pCenterX, pCenterY, playerPose));
                 ctx.restore();
@@ -960,44 +924,6 @@
             // 무기 및 조준선 렌더링
             if (gameState === "playing") {
 
-                if (player.aimingSkill === "leap_only") {
-                    const fixedLeapDist = player.width * 3;
-                    const leapW = player.width + 10;
-                    ctx.save(); ctx.translate(pCenterX, pCenterY); ctx.rotate(aimAngle);
-                    ctx.fillStyle = "rgba(255, 215, 0, 0.3)"; ctx.fillRect(0, -leapW / 2, fixedLeapDist, leapW);
-                    ctx.strokeStyle = "gold"; ctx.lineWidth = 2; ctx.strokeRect(0, -leapW / 2, fixedLeapDist, leapW); ctx.restore();
-                } else if (player.aimingSkill === "jump_slam") {
-                    ctx.save(); ctx.beginPath(); ctx.arc(wMouseX, wMouseY, 80, 0, Math.PI * 2);
-                    ctx.fillStyle = "rgba(255, 69, 0, 0.25)"; ctx.fill();
-                    ctx.strokeStyle = "orangered"; ctx.lineWidth = 2; ctx.stroke();
-                    ctx.beginPath(); ctx.moveTo(pCenterX, pCenterY); ctx.lineTo(wMouseX, wMouseY);
-                    ctx.strokeStyle = "rgba(255, 69, 0, 0.4)"; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.restore();
-                } else if (player.aimingSkill === "charge") {
-                    const chargeDist = Math.hypot(wMouseX - pCenterX, wMouseY - pCenterY);
-                    const chargeW = player.width + 10;
-                    ctx.save(); ctx.translate(pCenterX, pCenterY); ctx.rotate(aimAngle);
-                    ctx.fillStyle = "rgba(255, 215, 0, 0.25)"; ctx.fillRect(0, -chargeW / 2, chargeDist, chargeW);
-                    ctx.strokeStyle = "gold"; ctx.lineWidth = 2; ctx.strokeRect(0, -chargeW / 2, chargeDist, chargeW); ctx.restore();
-                } 
-                // ★ 순간이동 궤적/도착지점 렌더링
-                else if (player.aimingSkill === "teleport") {
-                    const maxDist = 250;
-                    const dist = Math.min(maxDist, Math.hypot(wMouseX - pCenterX, wMouseY - pCenterY));
-                    const targetX = pCenterX + Math.cos(aimAngle) * dist;
-                    const targetY = pCenterY + Math.sin(aimAngle) * dist;
-                    
-                    ctx.save();
-                    // 도착 예정 지점 원
-                    ctx.beginPath(); ctx.arc(targetX, targetY, playerRadius, 0, Math.PI * 2);
-                    ctx.fillStyle = "rgba(100, 50, 255, 0.3)"; ctx.fill();
-                    ctx.strokeStyle = "purple"; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.stroke();
-                    
-                    // 예상 궤적 연결선
-                    ctx.beginPath(); ctx.moveTo(pCenterX, pCenterY); ctx.lineTo(targetX, targetY);
-                    ctx.strokeStyle = "rgba(100, 50, 255, 0.5)"; ctx.stroke();
-                    ctx.restore();
-                }
-                
                 // [원거리 화살 투사체 렌더링]
                 if (typeof projectiles !== "undefined") {
                     projectiles.forEach(p => {

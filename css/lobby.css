@@ -60,3 +60,65 @@
     .lobby-modes { height: 150px; }
     .lobby-menu { min-height: 60px; }
 }
+
+/* 새 로비와 던전 준비 화면: 배치 확인을 위한 중립적인 시안입니다. */
+.intro-screen.lobby-screen {
+    box-sizing: border-box; padding: 62px clamp(20px, 5vw, 80px) 70px;
+    overflow: auto; background: radial-gradient(ellipse at 70% 25%, #33312f, #1b1c1e 68%, #121315);
+}
+.lobby-shell { width: min(1300px, 100%); margin: auto; }
+.lobby-heading { margin-bottom: clamp(20px, 4vh, 42px); }
+.lobby-heading h2 { margin: 0 0 8px; color: #eee8df; font-size: clamp(24px, 3vw, 40px); letter-spacing: .08em; }
+.lobby-heading p { margin: 0; color: #b8b1a8; font-size: 14px; }
+.lobby-layout { display: grid; grid-template-columns: minmax(150px, 235px) minmax(0, 1fr); gap: clamp(28px, 7vw, 110px); align-items: center; }
+.lobby-navigation { display: flex; flex-direction: column; gap: clamp(10px, 2vh, 20px); }
+.lobby-menu, .preparation-start, .preparation-back, .preparation-add {
+    box-sizing: border-box; border: 1px solid #78716a; border-radius: 3px;
+    background: #343433; color: #f1ede6; font: inherit; cursor: pointer;
+}
+.lobby-menu { min-height: clamp(48px, 8vh, 72px); padding: 10px 18px; font-size: clamp(18px, 2vw, 25px); text-align: left; }
+.lobby-play, .preparation-start { border-color: #b6a383; background: #4b453a; }
+.lobby-menu:not(:disabled):hover, .lobby-menu:not(:disabled):focus-visible,
+.preparation-start:hover, .preparation-start:focus-visible, .preparation-back:hover, .preparation-back:focus-visible { border-color: #e0c79d; background: #5b5142; }
+.lobby-menu:disabled, .preparation-add:disabled { color: #8e8b85; cursor: default; }
+.lobby-weapons { display: grid; grid-template-columns: 1fr 1.35fr 1fr; align-items: center; gap: clamp(12px, 2vw, 28px); }
+.lobby-weapon-card { box-sizing: border-box; height: clamp(280px, 57vh, 540px); border: 1px solid #66625c; border-radius: 3px; background: linear-gradient(160deg, #454441, #302f2e); color: #e0dad0; text-align: center; }
+.lobby-weapon-card span { display: inline-block; margin-top: clamp(22px, 4vh, 40px); font-size: clamp(20px, 2.5vw, 34px); }
+.lobby-weapon-main { height: clamp(320px, 65vh, 610px); border-color: #a39887; background: linear-gradient(160deg, #53504a, #353431); }
+.preparation-header, .preparation-back { display: none; }
+#inventoryUI.preparation-lobby { background: #242526; }
+.preparation-lobby .lobby-storage-return { display: none; }
+.preparation-lobby .preparation-header { position: absolute; display: flex; align-items: center; gap: clamp(10px, 2vw, 22px); top: 5%; left: 5%; right: 5%; height: clamp(46px, 9vh, 76px); }
+.preparation-health { box-sizing: border-box; width: clamp(125px, 25vw, 300px); height: 100%; padding: 8px 12px; border: 1px solid #777; background: #343433; color: #e9e5df; font-size: clamp(12px, 1.6vw, 17px); }
+.preparation-health-track { height: 8px; margin-top: 7px; border: 1px solid #706b65; background: #242424; }
+.preparation-add { width: clamp(42px, 6vw, 70px); height: 100%; font-size: clamp(24px, 3vw, 36px); }
+.preparation-add-label { color: #c5c0b8; font-size: clamp(12px, 1.6vw, 18px); }
+.preparation-start { min-width: clamp(85px, 15vw, 190px); height: 100%; margin-left: auto; font-size: clamp(18px, 2.5vw, 27px); }
+.preparation-lobby .preparation-back { display: block; position: absolute; left: 5%; bottom: 5%; z-index: 2; padding: 10px 22px; font-size: clamp(14px, 1.8vw, 18px); }
+.preparation-lobby .inv-container { gap: 0; background: transparent; border: 0; padding: 34px 15px 15px; }
+.preparation-lobby #leftPanel { position: relative; width: 300px; height: 460px; flex: 0 0 300px; }
+.preparation-lobby #viewInventory, .preparation-lobby #viewEnchant { height: 460px !important; max-height: 460px !important; }
+.preparation-lobby .inv-sections-container { height: 404px; max-height: 404px; }
+.preparation-lobby .radar-chart-frame { width: 180px !important; height: 246px !important; }
+.preparation-lobby #infoRadarCanvas { width: 180px !important; height: 246px !important; }
+.preparation-lobby .slot-head, .preparation-lobby .slot-chest, .preparation-lobby .slot-shoes { left: calc(50% - 17px); }
+.preparation-lobby .slot-mainWeapon { left: calc(50% - 55px); }
+.preparation-lobby .slot-subWeapon { left: calc(50% + 21px); }
+.preparation-lobby #leftPanel::before, .preparation-lobby #rightPanel::before { position: absolute; top: -29px; color: #e6e0d6; font-size: 15px; }
+.preparation-lobby #leftPanel::before { content: '인벤토리 장비창'; left: 0; }
+.preparation-lobby #rightPanel::before { content: '인벤토리'; left: 10px; }
+.preparation-lobby #storagePanel { margin-left: 0; height: 460px !important; overflow-y: hidden; }
+.preparation-lobby #storageBoard { flex-shrink: 0; }
+@media (max-width: 600px) {
+    .intro-screen.lobby-screen { padding: 56px 14px 58px; }
+    .lobby-layout { grid-template-columns: minmax(90px, 29%) minmax(0, 1fr); gap: 14px; }
+    .lobby-menu { padding: 7px 9px; font-size: 16px; min-height: 44px; }
+    .lobby-weapons { gap: 6px; }
+    .lobby-weapon-card { height: 33vh; min-height: 160px; }
+    .lobby-weapon-main { height: 39vh; min-height: 190px; }
+    .lobby-weapon-card span { font-size: 13px; margin-top: 14px; }
+    .preparation-lobby .preparation-header { left: 3%; right: 3%; gap: 6px; }
+    .preparation-health { min-width: 95px; padding: 6px; }
+    .preparation-add-label { font-size: 11px; }
+    .preparation-start { min-width: 65px; }
+}

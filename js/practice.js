@@ -95,9 +95,6 @@ function clearPracticeActions() {
     attackTimer = 0;
     cancelBowCharging();
     resetPlayerJump();
-    player.dashTimer = 0;
-    player.activeSkillType = null;
-    player.aimingSkill = null;
     player.lockedTarget = null;
     targetedFieldItem = null;
     projectiles = [];
@@ -107,7 +104,7 @@ function clearPracticeActions() {
 }
 
 function enterPracticeRoom() {
-    if (gameState !== "lobby" || storageOpenedFromLobby || practiceState.active || dragItemState.active || dragSkillState.active) return false;
+    if (gameState !== "lobby" || storageOpenedFromLobby || practiceState.active || dragItemState.active || consumableDragState.active) return false;
     const original = { player, myInventoryItems, personalStorage, containerMaps, gridMap, storageMap, quest, dolpha,
         fieldItems, projectiles, floatingTexts, visualEffects, camera, zoom: cameraZoom, currentMap, inventory, equipment, totalFreePoints, tempSelectedJobs };
     // 먼저 복사에 성공한 뒤에만 전역 참조를 교체합니다.
@@ -160,7 +157,7 @@ function enterPracticeRoom() {
 }
 
 function exitPracticeRoom() {
-    if (!practiceState.active || dragItemState.active || dragSkillState.active) return false;
+    if (!practiceState.active || dragItemState.active || consumableDragState.active) return false;
     if (gameState === "inventory" || gameState === "storage") closeUI();
     clearPracticeActions();
     const saved = practiceState.snapshot;
@@ -202,7 +199,6 @@ function resetPracticePlayer() {
     player.currentHp = player.maxHp;
     player.currentMana = player.maxMana;
     player.currentStamina = player.maxStamina;
-    player.skillCooldowns = {};
 }
 
 function spawnPracticeMonster(level = practiceState.level) {
@@ -341,7 +337,7 @@ function drawPracticeWorld(context) {
 }
 
 function practiceCanConfigure() {
-    return isPracticeRoom() && gameState === "playing" && !isMenuOpen && !player.jump && player.dashTimer<=0 && !dragItemState.active;
+    return isPracticeRoom() && gameState === "playing" && !isMenuOpen && !player.jump && !dragItemState.active;
 }
 
 function choosePracticeWeapon(baseId) {

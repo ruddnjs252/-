@@ -104,7 +104,7 @@ function showTooltip(e, itemObj) {
 
         const SLOT_HINTS = {
             head: "머리", mainWeapon: "주무기", chest: "갑옷",
-            subWeapon: "부무기", shoes: "신발", throwable: "" 
+            subWeapon: "부무기", shoes: "신발" 
         };
 
         function clearEnchantRegistration() {
@@ -629,7 +629,6 @@ function showTooltip(e, itemObj) {
                     { id: "item_axe_1",   baseId: "axe_battle",  container: "storage", gridX: 0, gridY: 4, rot: 0 }, // 2x3
                     { id: "scroll_1",     baseId: "scroll_smite", container: "storage", gridX: 3, gridY: 4, rot: 0 }, // 1x1
                     { id: "scroll_2",     baseId: "scroll_smite", container: "storage", gridX: 4, gridY: 4, rot: 0 }, // 1x1
-                    { id: "book_teleport_1", baseId: "book_teleport", container: "storage", gridX: 5, gridY: 4, rot: 0 }, // 1x1
                     // ★ 신규 가방 3종 배치
                     { id: "bag_s_1", baseId: "bag_small",  container: "storage", gridX: 0, gridY: 7, rot: 0 }, // 2x2 (0,7 ~ 1,8)
                     { id: "bag_m_1", baseId: "bag_medium", container: "storage", gridX: 3, gridY: 7, rot: 0 }, // 2x2 (3,7 ~ 4,8)
@@ -637,10 +636,9 @@ function showTooltip(e, itemObj) {
                     // ★ 신규 활 및 화살 64개 묶음 배치
                     { id: "item_bow_1", baseId: "bow_basic", container: "storage", gridX: 7, gridY: 0, rot: 0 }, // 1x3
                     { id: "item_arrow_1", baseId: "arrow", count: 64, container: "storage", gridX: 7, gridY: 4, rot: 0 }, // 1x1
-                    // ★ 신규 활 전용 인챈트(추격, 분열) 및 활 스킬북(속공) 배치
+                    // ★ 신규 활 전용 인챈트(추격, 분열) 배치
                     { id: "scroll_homing_1", baseId: "scroll_homing", container: "storage", gridX: 3, gridY: 5, rot: 0 }, // 1x1
                     { id: "scroll_split_1",  baseId: "scroll_split",  container: "storage", gridX: 4, gridY: 5, rot: 0 }, // 1x1
-                    { id: "book_rapid_1",    baseId: "book_rapid_shot", container: "storage", gridX: 5, gridY: 5, rot: 0 }  // 1x1
                 );
             }
         }
@@ -786,7 +784,7 @@ function showTooltip(e, itemObj) {
               }
           }
 
-          const canUse = ["skillbook", "potion", "consumable"].includes(baseItem.type);
+          const canUse = ["potion", "consumable"].includes(baseItem.type);
 
           itemDetailPanel.innerHTML = `
               ${baseItem.icon ? `<div style="text-align:center;margin-bottom:8px;"><img src="${baseItem.icon}" style="max-height:72px;max-width:72px;object-fit:contain;image-rendering:pixelated;" alt="${baseItem.name}"></div>` : ""}
@@ -863,12 +861,6 @@ function showTooltip(e, itemObj) {
 
                   const currentBase = ITEM_DB[target.itemObj.baseId];
                   if (!currentBase) return;
-
-                  if (currentBase.type === "skillbook") {
-                      closeItemDetail();
-                      useSkillBook(target.itemObj, target.sourceName);
-                      return;
-                  }
 
                   // 포션/소모품은 기존 사용 함수가 확인될 때 연결
                   if (typeof useItem === "function") {
@@ -1160,58 +1152,12 @@ function showTooltip(e, itemObj) {
           });
       }
 
-      function useSkillBook(itemObj, sourceName) {
-          const baseItem = ITEM_DB[itemObj.baseId];
-          if (!baseItem || baseItem.type !== "skillbook") return;
-
-          const skillId = baseItem.skillId;
-          const skillName = (typeof MOCK_SKILLS !== "undefined" && MOCK_SKILLS[skillId]?.name) 
-              ? MOCK_SKILLS[skillId].name 
-              : baseItem.name.replace(" 스킬북", "").replace("스킬북: ", "");
-
-          if (player.unlockedSkills && !player.unlockedSkills.includes(skillId)) {
-              player.unlockedSkills.push(skillId);
-          }
-          if (typeof playerUnlockedSkills !== "undefined" && !playerUnlockedSkills.includes(skillId)) {
-              playerUnlockedSkills.push(skillId);
-          }
-          if (typeof playerAvailableSkills !== "undefined" && !playerAvailableSkills.includes(skillId)) {
-              playerAvailableSkills.push(skillId);
-          }
-
-          if (player.quickSlots && typeof MOCK_SKILLS !== "undefined" && MOCK_SKILLS[skillId]) {
-              let emptySlot = player.quickSlots.findIndex(s => s === null);
-              if (emptySlot !== -1) {
-                  player.quickSlots[emptySlot] = MOCK_SKILLS[skillId];
-              }
-          }
-
-          const targetArr = sourceName === "storage" ? personalStorage : myInventoryItems;
-          const idx = targetArr.findIndex(i => (i.id || i.uid) === (itemObj.id || itemObj.uid));
-          if (idx > -1) {
-              targetArr.splice(idx, 1);
-          }
-
-          closeItemDetail();
-          renderGridInventory();
-          if (typeof updateQuickSlotUI === "function") updateQuickSlotUI();
-
-          if (typeof addFloatingText === "function") {
-              addFloatingText(player.x, player.y - 20, `[${skillName}] 스킬 습득!`, "#00ffcc");
-          }
-
-          if (currentRightView === "enchant" &&
-              typeof renderSkillUI === "function") {
-              renderSkillUI();
-          }
-      }
-
       // ★ [소비 아이템 사용 기능 (체력 포션 등)]
       function useItem(itemObj, sourceName) {
           const baseItem = ITEM_DB[itemObj.baseId];
           if (!baseItem) return;
 
-          if (baseItem.type === "potion" || itemObj.baseId === "potion_hp") {
+          if (baseItem.type === "potion" || (baseItem.type === "consumable" && baseItem.healAmount > 0)) {
               const heal = baseItem.healAmount || 50;
               if (player.currentHp >= player.maxHp) {
                   if (typeof addFloatingText === "function") {
@@ -1435,6 +1381,7 @@ function showTooltip(e, itemObj) {
       function renderGridInventory() {
           renderEquipSlotsUI();
           renderBagSlotsUI();
+          if (typeof renderConsumableUI === "function") renderConsumableUI();
 
           // 1. 기본 소지품 (8x3)
           const mainItems = myInventoryItems.filter(i => (i.container || 'main') === 'main');
