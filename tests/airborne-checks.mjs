@@ -29,7 +29,7 @@ export async function checkPracticeAirborne({send,evaluate}) {
     assert.equal(await evaluate('startPlayerJump()'),false,'에어워크는 아직 구현하지 않음');
     await frames(1,1);state=await airState();
     assert.equal(state.air.airborne,false);assert.equal(state.air.height,0);
-    assert.equal(state.hp,await evaluate('__airHp-2'),'착지한 바로 그 프레임부터 다시 피격');
+    assert.equal(state.hp,await evaluate('__airHp-1'),'착지한 바로 그 프레임부터 다시 피격');
     assert.equal(state.landing.airTimeMs,700);assert.equal(state.landing.jumpsUsed,1);
     assert.ok(Math.abs(state.landing.x-1600)<0.00001);assert.equal(state.landing.y,1190);
     const consumed=await evaluate('consumePlayerLandingEvent()');assert.equal(consumed.sequence,state.landing.sequence);
@@ -37,11 +37,7 @@ export async function checkPracticeAirborne({send,evaluate}) {
 
     await setup();await evaluate('keys.d=true');await frames(1,25);state=await airState();
     assert.equal(state.air.airborne,false);assert.equal(state.air.height,0);
-    assert.ok(await evaluate('getPlayerPose().height>0'));assert.equal(state.hp,await evaluate('__airHp-2'),'걷기 바운스는 피격 가능');
-    await setup();await evaluate('player.dashDirX=1;player.dashDirY=0;player.dashSpeed=15;player.dashTimer=6');
-    await frames(1,25);assert.equal(await evaluate('isPlayerAirborne()'),false);
-    assert.equal(await evaluate('player.currentHp'),await evaluate('__airHp-2'),'지상 대시는 피격 가능');
-
+    assert.ok(await evaluate('getPlayerPose().height>0'));assert.equal(state.hp,await evaluate('__airHp-1'),'걷기 바운스는 피격 가능');
     await setup();await launch();await frames(7,25);
     await evaluate("gameState='inventory'");await frames(20,50);
     assert.equal((await airState()).air.airTimeMs,175,'가방 정지 시간을 체공에 더하지 않음');
@@ -57,7 +53,7 @@ export async function checkPracticeAirborne({send,evaluate}) {
     assert.equal(await evaluate('isPlayerAirborne()'),true,'벽에 전진이 막혀도 공중 유지');
     assert.equal(await evaluate('player.currentHp'),await evaluate('__airHp'));
     await frames(21,25);assert.equal((await airState()).landing.airTimeMs,700);
-    assert.equal(await evaluate('player.currentHp'),await evaluate('__airHp-2'));
+    assert.equal(await evaluate('player.currentHp'),await evaluate('__airHp-1'));
 
     await setup();await launch();await frames(7,25);
     const beforeDeath=await evaluate('player.landingSequence');

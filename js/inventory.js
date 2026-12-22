@@ -293,7 +293,7 @@ function showTooltip(e, itemObj) {
                         let nextLevel = curLevel + 1;
                         let nextVal = (effect.value || 0) * nextLevel;
                         let effName = effect.name || (effect.type === 'homing' ? '추격' : (effect.type === 'split' ? '분열' : '강타'));
-                        let effSub = effect.stat ? `${effect.stat}+${nextVal}` : (effect.type === 'homing' ? '유도' : '3발');
+                        let effSub = effect.stat ? `${effect.stat}+${nextVal}` : (effect.type === 'homing' ? '유도' : effect.type === 'protection' ? '방어막' : '3발');
                         socketsHtml += `<div class="socket-slot socket-animated" style="background:#ff8800; border:2px dashed gold; animation: pulse-noti 1.2s infinite; position:relative; cursor:pointer;">
                             <span style="font-size:9px; color:#fff; font-weight:bold; line-height:1.1; display:block; text-align:center;">${effName}+${nextLevel}<br><span style="font-size:8px; color:gold;">${effSub}</span></span>
                         </div>`;
@@ -304,7 +304,7 @@ function showTooltip(e, itemObj) {
                     let effect = ITEM_DB[baseId] ? ITEM_DB[baseId].enchantEffect : { stat: "str", value: 5, name: "강타" };
                     let totalVal = (effect.value || 0) * level;
                     let effName = effect.name || (effect.type === 'homing' ? '추격' : (effect.type === 'split' ? '분열' : '강타'));
-                    let effSub = effect.stat ? `${effect.stat}+${totalVal}` : (effect.type === 'homing' ? '유도' : '3발');
+                    let effSub = effect.stat ? `${effect.stat}+${totalVal}` : (effect.type === 'homing' ? '유도' : effect.type === 'protection' ? '방어막' : '3발');
 
                     // 가방 또는 열린 창고에 동일한 인챈트 두루마리가 있을 경우 중복 강화 알림 '!' 뱃지 표시
                     let hasDupeScroll = allScrolls.some(s => s.baseId === baseId);
@@ -454,7 +454,8 @@ function showTooltip(e, itemObj) {
             let equippedEnchants = (item && item.sockets) ? item.sockets.filter(s => s !== null).map(s => typeof s === "string" ? s : s.baseId) : [];
 
             // 이미 장착된 인챈트는 빈 소켓에 중복으로 넣을 수 없도록 원천 제외
-            let scrolls = allScrolls.filter(i => ITEM_DB[i.baseId] && ITEM_DB[i.baseId].type === "enchant" && !equippedEnchants.includes(i.baseId));
+            let scrolls = allScrolls.filter(i => ITEM_DB[i.baseId] && ITEM_DB[i.baseId].type === "enchant" &&
+                (ITEM_DB[i.baseId].enchantEffect?.type !== "protection" || slotKey === "chest") && !equippedEnchants.includes(i.baseId));
             let popup = document.getElementById("enchantPopupUI");
             if (!popup) return;
             
@@ -476,6 +477,8 @@ function showTooltip(e, itemObj) {
                             eff = "유도 화살";
                         } else if (base.enchantEffect.type === "split") {
                             eff = "3발 부채꼴";
+                        } else if (base.enchantEffect.type === "protection") {
+                            eff = "방어막 경도";
                         }
                     }
 
@@ -532,6 +535,17 @@ function showTooltip(e, itemObj) {
             
             let item = player.equipment[slotKey];
             let scroll = null;
+
+            const pendingScroll = getAvailableEnchantScrolls().find(entry => (entry.id || entry.uid) === scrollId);
+            if (!item || !pendingScroll) return;
+            if (ITEM_DB[pendingScroll.baseId]?.enchantEffect?.type === "protection") {
+                if (slotKey !== "chest") return;
+                const current = item.sockets?.[socketIndex];
+                if (isUpgrade && (typeof current === "string" ? 1 : current?.level || 1) >= 5) {
+                    alert("보호 인챈트는 5단계가 최대입니다.");
+                    return;
+                }
+            }
             
             let invIdx = myInventoryItems.findIndex(i => (i.id || i.uid) === scrollId);
             if (invIdx > -1) {
@@ -551,7 +565,7 @@ function showTooltip(e, itemObj) {
                     sockObj.level = (sockObj.level || 1) + 1;
                     item.sockets[socketIndex] = sockObj;
                     if (typeof addFloatingText === "function") {
-                        addFloatingText(player.x, player.y - 40, `강타+${sockObj.level} 강화 성공!`, "gold");
+                        addFloatingText(player.x, player.y - 40, `${ITEM_DB[scroll.baseId]?.enchantEffect?.name || "인챈트"}+${sockObj.level} 강화 성공!`, "gold");
                     }
                 } else {
                     item.sockets[socketIndex] = { baseId: scroll.baseId, level: 1 };
@@ -629,6 +643,7 @@ function showTooltip(e, itemObj) {
                     { id: "item_axe_1",   baseId: "axe_battle",  container: "storage", gridX: 0, gridY: 4, rot: 0 }, // 2x3
                     { id: "scroll_1",     baseId: "scroll_smite", container: "storage", gridX: 3, gridY: 4, rot: 0 }, // 1x1
                     { id: "scroll_2",     baseId: "scroll_smite", container: "storage", gridX: 4, gridY: 4, rot: 0 }, // 1x1
+                    { id: "scroll_protection_1", baseId: "scroll_protection", container: "storage", gridX: 5, gridY: 4, rot: 0 },
                     // ★ 신규 가방 3종 배치
                     { id: "bag_s_1", baseId: "bag_small",  container: "storage", gridX: 0, gridY: 7, rot: 0 }, // 2x2 (0,7 ~ 1,8)
                     { id: "bag_m_1", baseId: "bag_medium", container: "storage", gridX: 3, gridY: 7, rot: 0 }, // 2x2 (3,7 ~ 4,8)
@@ -1157,6 +1172,17 @@ function showTooltip(e, itemObj) {
           const baseItem = ITEM_DB[itemObj.baseId];
           if (!baseItem) return;
 
+          if (baseItem.effect === "heart") {
+              const targetArr = sourceName === "storage" ? personalStorage : myInventoryItems;
+              const idx = targetArr.findIndex(i => (i.id || i.uid) === (itemObj.id || itemObj.uid));
+              if (idx < 0 || !consumeHeartPickup()) return;
+              if (targetArr[idx].count > 1) targetArr[idx].count--;
+              else targetArr.splice(idx, 1);
+              addFloatingText(player.x, player.y - 30, "하트 회복!", "#ffdd66");
+              renderGridInventory();
+              return;
+          }
+
           if (baseItem.type === "potion" || (baseItem.type === "consumable" && baseItem.healAmount > 0)) {
               const heal = baseItem.healAmount || 50;
               if (player.currentHp >= player.maxHp) {
@@ -1166,10 +1192,11 @@ function showTooltip(e, itemObj) {
                   return;
               }
 
-              player.currentHp = Math.min(player.maxHp, player.currentHp + heal);
+              const healed = Math.min(heal, player.maxHp - player.currentHp);
+              player.currentHp += healed;
               
               if (typeof addFloatingText === "function") {
-                  addFloatingText(player.x, player.y - 30, `+${heal} HP`, "#00ff88");
+                  addFloatingText(player.x, player.y - 30, `+${healed / 2} 하트`, "#00ff88");
               }
               if (typeof addVisualEffect === "function") {
                   addVisualEffect(player.x + player.width / 2, player.y + player.height / 2, 40, "#00ff88");
@@ -1285,9 +1312,10 @@ function showTooltip(e, itemObj) {
           if (!chest || gameState !== 'playing') return;
           if (!chest.opened) {
               chest.opened = true;
-              const scrolls = ['scroll_smite', 'scroll_homing', 'scroll_split'];
+              const scrolls = ['scroll_smite', 'scroll_homing', 'scroll_split', 'scroll_protection'];
               const items = [
                   ['potion_hp', 1],
+                  ['heart_pickup', 1], // TODO: 기획 확정 필요 — 상자당 하트 1개 개발용 지급.
                   [Math.random() < 0.6 ? 'bag_small' : 'bag_medium', 1],
                   ['arrow', Math.floor(Math.random() * 16) + 16],
                   [scrolls[Math.floor(Math.random() * scrolls.length)], 1]
@@ -2390,6 +2418,7 @@ function showTooltip(e, itemObj) {
                             baseId: dragItemState.itemRef.baseId,
                             rot: dragItemState.itemRef.rot || 0,
                             sockets: dragItemState.itemRef.sockets ? [...dragItemState.itemRef.sockets] : null,
+                            shields: dragItemState.itemRef.shields ? structuredClone(dragItemState.itemRef.shields) : undefined,
                             x: dropX,
                             y: dropY,
                             pickupDelay: 60, // 바로 주워지지 않도록 딜레이
@@ -2605,7 +2634,8 @@ function showTooltip(e, itemObj) {
                 container: placedContainer,
                 gridX: freePos.x,
                 gridY: freePos.y,
-                sockets: fItem.sockets || Array(baseItem.maxSockets || 0).fill(null)
+                sockets: fItem.sockets || Array(baseItem.maxSockets || 0).fill(null),
+                shields: fItem.shields ? structuredClone(fItem.shields) : undefined
             };
 
             myInventoryItems.push(newItem);

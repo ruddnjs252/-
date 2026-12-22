@@ -236,7 +236,7 @@ function finishGuildJoin() {
     const basicJob = player.acquiredJobs.find(j => j.type === "basic");
     player.job = basicJob ? basicJob.name : "견습 기사";
 
-    player.maxHp = player.stats.hp * 3;
+    player.maxHp = player.baseMaxHp;
     player.currentHp = player.maxHp;
     player.maxStamina = player.stats.stamina * 3;
     player.currentStamina = player.maxStamina;
@@ -258,6 +258,9 @@ function updatePlayerTotalStats() {
             if (!item) continue;
             let baseItem = ITEM_DB[item.baseId];
             if (!baseItem) continue;
+
+            // 갑옷이 완전히 파손되면 장비 효과와 인챈트를 적용하지 않습니다.
+            if (baseItem.equipSlot === "chest" && !hasWorkingArmor(item)) continue;
 
             if (baseItem.stats) {
                 for (let s in baseItem.stats) {
@@ -283,7 +286,8 @@ function updatePlayerTotalStats() {
 
     player.stats = totalStats;
 
-    player.maxHp = player.stats.hp * 3;
+    // TODO: 기획 확정 필요 — 갑옷 외 체력 스탯의 최대 체력 환산은 기존 배율을 임시 유지.
+    player.maxHp = Math.max(1, player.baseMaxHp + (player.stats.hp - player.baseStats.hp) * 3);
     player.currentHp = Math.min(player.currentHp, player.maxHp);
     player.maxStamina = player.stats.stamina * 3;
     player.currentStamina = Math.min(player.currentStamina, player.maxStamina);

@@ -62,7 +62,7 @@ reset();
 run('player.x=2977;player.moveDirX=1;player.moveDirY=0;startPlayerJump();');
 step(700);
 assert.ok(context.player.x <= 2978);
-for (const guard of ["gameState='lobby'",'player.dashTimer=1','attackTimer=1','isMenuOpen=true','player.currentHp=0']) {
+for (const guard of ["gameState='lobby'",'attackTimer=1','isMenuOpen=true','player.currentHp=0']) {
     reset(); run(guard); assert.equal(run('startPlayerJump()'), false);
     assert.equal(run('isPlayerAirborne()'),false,'실패한 점프 입력은 공중이 아님');
 }

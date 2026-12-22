@@ -58,7 +58,7 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     await until('lootChestSprites.closed.complete && lootChestSprites.closed.naturalWidth && lootChestSprites.open.complete && lootChestSprites.open.naturalWidth');
     assert.equal(await evaluate(`(()=>{let seen=[];const original=ctx.drawImage;try{ctx.drawImage=function(image,...args){seen.push(image);return original.call(this,image,...args)};const c=MAP_DATA.practice.chest;drawLootChest(ctx,c);drawLootChest(ctx,{...c,opened:true});return seen[0]===lootChestSprites.closed&&seen[1]===lootChestSprites.open;}finally{ctx.drawImage=original}})()`),true,'열림 상태에 따라 서로 다른 이미지 표시');
     assert.equal(await evaluate('MAP_DATA.practice.chest.opened'),false);
-    assert.equal(await evaluate(`(()=>{const c=MAP_DATA.practice.chest;const before=fieldItems.length;window.dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF'}));return c.opened && c.contents.length===4 && fieldItems.length===before && gameState==='inventory' && !document.getElementById('lootChestPanel').hidden;})()`),true,'F키로 상자와 인벤토리를 열며 아이템은 바닥에 나오지 않음');
+    assert.equal(await evaluate(`(()=>{const c=MAP_DATA.practice.chest;const before=fieldItems.length;window.dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF'}));return c.opened && c.contents.length===5 && c.contents.some(item=>item.baseId==='heart_pickup') && fieldItems.length===before && gameState==='inventory' && !document.getElementById('lootChestPanel').hidden;})()`),true,'F키로 하트를 포함한 상자와 인벤토리를 열며 아이템은 바닥에 나오지 않음');
     assert.equal(await evaluate(`(()=>{const board=document.getElementById('lootChestItems');const bag=MAP_DATA.practice.chest.contents.find(i=>ITEM_DB[i.baseId].type==='bag');const button=document.getElementById('lootChestItems').querySelector('[data-item-id="'+bag.id+'"]');return board.querySelectorAll('.loot-chest-cell').length===24&&getComputedStyle(board).gridTemplateColumns.split(' ').length===3&&button.style.width==='80px'&&button.style.height==='80px';})()`),true,'상자는 3×8칸이며 가방은 2×2칸을 차지함');
     const layoutFits=()=>evaluate(`(()=>{const board=document.getElementById('inventoryBoard_main').getBoundingClientRect();const viewport=document.getElementById('invSectionsContainer');const rect=viewport.getBoundingClientRect();const scale=getInventoryScale();const visibleRight=rect.left+(viewport.clientLeft+viewport.clientWidth)*scale;const panel=document.getElementById('lootChestPanel').getBoundingClientRect();const grid=document.getElementById('lootChestItems').getBoundingClientRect();const container=document.getElementById('invMainContainer').getBoundingClientRect();return board.right<=visibleRight+1&&grid.left>=panel.left&&grid.right<=panel.right&&panel.right<=container.right+1&&container.left>=0&&container.right<=innerWidth;})()`);
     assert.equal(await layoutFits(),true,'데스크톱에서 인벤토리 전체와 상자 격자가 잘리지 않음');
@@ -112,7 +112,7 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     if (lootEquipOnly) return { lootEquip: true };
     const itemId=await evaluate('MAP_DATA.practice.chest.contents[0].id');
     await click('.loot-chest-item');
-    assert.equal(await evaluate(`!myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===4`),true,'클릭만으로 상자 아이템을 가져오지 않음');
+    assert.equal(await evaluate(`!myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===5`),true,'클릭만으로 상자 아이템을 가져오지 않음');
     const dragChestToInventory=async(id,x,y,boardId='inventoryBoard_main')=>{
         const coords=await evaluate(`(()=>{const item=document.querySelector('[data-item-id="'+${JSON.stringify(id)}+'"]').getBoundingClientRect(),board=document.getElementById(${JSON.stringify(boardId)}).getBoundingClientRect(),scale=getInventoryScale();return {sx:item.left+20*scale,sy:item.top+20*scale,tx:board.left+(${x}*40+20)*scale,ty:board.top+(${y}*40+20)*scale};})()`);
         await send('Input.dispatchMouseEvent',{type:'mousePressed',x:coords.sx,y:coords.sy,button:'left',clickCount:1});
@@ -125,7 +125,7 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     await dragChestToInventory(itemId,0,0);
     assert.equal(await evaluate(`!myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.some(i=>i.id===${JSON.stringify(itemId)})`),true,'인벤토리의 차 있는 칸에 놓으면 상자에 남음');
     await dragChestToInventory(itemId,3,0);
-    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}&&i.gridX===3&&i.gridY===0) && MAP_DATA.practice.chest.contents.length===3`),true,'상자 아이템을 원하는 인벤토리 칸으로 드래그');
+    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}&&i.gridX===3&&i.gridY===0) && MAP_DATA.practice.chest.contents.length===4`),true,'상자 아이템을 원하는 인벤토리 칸으로 드래그');
     const dragInventoryToChest=async(x,y,id=itemId)=>{
         const coords=await evaluate(`(()=>{const item=document.getElementById(${JSON.stringify(id)}).querySelector('.grid-item-block').getBoundingClientRect(),board=document.getElementById('lootChestItems').getBoundingClientRect(),scale=getInventoryScale();return {sx:item.left+item.width/2,sy:item.top+item.height/2,tx:board.left+(${x}*40+20)*scale,ty:board.top+(${y}*40+20)*scale};})()`);
         await send('Input.dispatchMouseEvent',{type:'mousePressed',x:coords.sx,y:coords.sy,button:'left',clickCount:1});
@@ -134,11 +134,11 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
         await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:coords.tx,y:coords.ty,button:'left',clickCount:1});
     };
     await dragInventoryToChest(1,0);
-    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===3`),true,'차 있는 상자 칸에 드롭하면 원래 소지품 유지');
+    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===4`),true,'차 있는 상자 칸에 드롭하면 원래 소지품 유지');
     await dragInventoryToChest(0,5);
     assert.equal(await evaluate(`!myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.some(i=>i.id===${JSON.stringify(itemId)} && i.chestX===0 && i.chestY===5) && fieldItems.length===0`),true,'드래그한 아이템을 지정한 상자 칸에 보관');
     await dragChestToInventory(itemId,3,0);
-    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===3`),true,'상자에 넣은 아이템을 다시 가져오기');
+    assert.equal(await evaluate(`myInventoryItems.some(i=>i.id===${JSON.stringify(itemId)}) && MAP_DATA.practice.chest.contents.length===4`),true,'상자에 넣은 아이템을 다시 가져오기');
     const bagId=await evaluate(`MAP_DATA.practice.chest.contents.find(i=>ITEM_DB[i.baseId].type==='bag').id`);
     await dragChestToInventory(bagId,4,1);
     await dragInventoryToChest(2,7,bagId);
@@ -155,7 +155,7 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     const remainingPositions=await evaluate(`JSON.stringify(MAP_DATA.practice.chest.contents.map(({id,chestX,chestY})=>({id,chestX,chestY})))`);
     await click('#lootChestPanel button[aria-label="상자 닫기"]');
     assert.equal(await evaluate(`gameState==='playing' && document.getElementById('lootChestPanel').hidden`),true);
-    assert.equal(await evaluate(`(()=>{const c=MAP_DATA.practice.chest;targetedFieldItem=null;const x=(c.x+c.w/2-camera.x)*cameraZoom;const y=(c.y+c.h/2-camera.y)*cameraZoom;const r=canvas.getBoundingClientRect();handleCanvasInteraction(r.left+x*r.width/canvas.width,r.top+y*r.height/canvas.height);return gameState==='inventory'&&c.contents.length===3&&fieldItems.length===0;})()`),true,'클릭으로 재개봉하고 남은 물건을 유지');
+    assert.equal(await evaluate(`(()=>{const c=MAP_DATA.practice.chest;targetedFieldItem=null;const x=(c.x+c.w/2-camera.x)*cameraZoom;const y=(c.y+c.h/2-camera.y)*cameraZoom;const r=canvas.getBoundingClientRect();handleCanvasInteraction(r.left+x*r.width/canvas.width,r.top+y*r.height/canvas.height);return gameState==='inventory'&&c.contents.length===4&&fieldItems.length===0;})()`),true,'클릭으로 재개봉하고 남은 물건을 유지');
     assert.equal(await evaluate(`JSON.stringify(MAP_DATA.practice.chest.contents.map(({id,chestX,chestY})=>({id,chestX,chestY})))`),remainingPositions,'재개봉 시 남은 아이템의 칸 위치 유지');
     await resize(390,844,true);await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
     await evaluate(`autoScaleInventory();new Promise(resolve=>setTimeout(resolve,150))`);
@@ -188,7 +188,7 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     assert.equal(await evaluate(`document.getElementById('practiceMonsters').getAttribute('aria-expanded')`),'false');
     const weapons=await evaluate(`Array.from(document.querySelectorAll('[data-action="weapon"]'),button=>button.dataset.id)`);
     assert.deepEqual(weapons,['sword_basic','axe_battle','wand_basic','bow_basic']);
-    for(const [id,sockets] of [['sword_basic',3],['axe_battle',0],['wand_basic',2],['bow_basic',3]]) {
+    for(const [id,sockets] of [['sword_basic',3],['axe_battle',1],['wand_basic',2],['bow_basic',3]]) {
         await click(`[data-action="weapon"][data-id="${id}"]`);
         assert.equal(await evaluate('player.equipment.mainWeapon.baseId'),id);
         assert.equal(await evaluate(`document.querySelectorAll('[data-action="socket"]').length`),sockets);
@@ -266,13 +266,13 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     assert.equal(await evaluate('JSON.stringify(myInventoryItems)'),beforeInventory);
     assert.equal(await evaluate('getTotalArrowCount()'),999999);
     await step(35);
-    assert.equal(await evaluate('getCombatEnemies()[0].hp<120 || !getCombatEnemies()[0].active'),true,'실제 화살 피격');
+    assert.equal(await evaluate('getCombatEnemies()[0].hp<getCombatEnemies()[0].maxHp || !getCombatEnemies()[0].active'),true,'실제 화살 피격');
     assert.equal(await evaluate('fieldItems.length'),0,'연습용 화살이 실제 아이템으로 남지 않음');
     await evaluate(`attackTimer=0;choosePracticeWeapon('sword_basic');spawnPracticeMonster();player.x=1450;player.y=1110;`);await step();
     const melee=await evaluate(`({x:(1450-camera.x)*cameraZoom,y:(1050-camera.y)*cameraZoom})`);
     await send('Input.dispatchMouseEvent',{type:'mousePressed',...melee,button:'left',clickCount:1});
     await send('Input.dispatchMouseEvent',{type:'mouseReleased',...melee,button:'left',clickCount:1});
-    assert.equal(await evaluate('getCombatEnemies()[0].hp<120'),true,'근접 공격 피격');
+    assert.equal(await evaluate('getCombatEnemies()[0].hp<getCombatEnemies()[0].maxHp'),true,'근접 공격 피격');
     const rewards=await evaluate('({exp:player.exp,level:player.level,quest:JSON.stringify(quest)})');
     await evaluate(`applyDamageToGoblin(9999,getCombatEnemies()[0]);`);
     assert.equal(await evaluate('getCombatEnemies()[0].active'),false);await step(25,50);

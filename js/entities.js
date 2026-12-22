@@ -75,11 +75,11 @@ function spawnDungeonGoblins() {
         x: pt.x,
         y: pt.y,
         size: 30,
-        hp: 120,
-        maxHp: 120,
+        hp: HEALTH_RULES.goblinHearts * 2,
+        maxHp: HEALTH_RULES.goblinHearts * 2,
         name: `고블린 lv${(idx % 3) + 1}`,
         speed: 0.65 + (idx % 4) * 0.08,
-        damage: 2,
+        damage: attackToHealthDamage(HEALTH_RULES.goblinAttack),
         expReward: 20,
         active: true
     }));
@@ -248,7 +248,8 @@ function updateDolphaAI() {
                 dolpha.attackTimer = 16;
                 dolpha.attackCooldown = 50; // 약 0.8초 쿨타임
                 if (typeof applyDamageToGoblin === "function") {
-                    applyDamageToGoblin(30, targetGob, {
+                    // TODO: 기획 확정 필요 — 용병 공격력은 한 하트로 임시 조정.
+                    applyDamageToGoblin(2, targetGob, {
                         sourceX: dolpha.x + dolpha.width / 2,
                         sourceY: dolpha.y + dolpha.height / 2
                     });

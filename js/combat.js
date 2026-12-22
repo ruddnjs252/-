@@ -132,14 +132,14 @@ function releaseBowShot(wMouseX, wMouseY) {
 
     let arrowSpeed = 14;
     let maxDist = 380;
-    let arrowDmg = (player.stats.str * 2) + 8;
+    let arrowDmg = attackToHealthDamage(getPlayerAttack());
     let effectColor = "#FFD700";
 
     // ★ 구간 2: 5분의 4 (0.60 ~ 0.80) = 녹색 퍼펙트 구간!
     if (ratio >= 0.6) {
         arrowSpeed = 24;
         maxDist = 650;
-        arrowDmg = (player.stats.str * 2) + 26; // 강력한 최대 공격력
+        arrowDmg = attackToHealthDamage(getPlayerAttack() * HEALTH_RULES.perfectBowMultiplier);
         effectColor = "#00FF66";
         if (typeof addFloatingText === "function") {
             addFloatingText(player.x, player.y - 35, "PERFECT SHOT!", "#00FF66");
@@ -148,7 +148,7 @@ function releaseBowShot(wMouseX, wMouseY) {
         // ★ 구간 1: 5분의 3 (0.00 ~ 0.60) = 노란색 약한 공격 구간
         arrowSpeed = 14;
         maxDist = 380;
-        arrowDmg = (player.stats.str * 2) + 8;
+        arrowDmg = attackToHealthDamage(getPlayerAttack());
         effectColor = "#FFD700";
     }
 
@@ -181,7 +181,7 @@ function releaseBowShot(wMouseX, wMouseY) {
                     angle: spAngle,
                     traveled: 0,
                     maxDist: maxDist,
-                    damage: Math.floor(arrowDmg * 0.85),
+                    damage: Math.max(1, Math.round(arrowDmg * 0.85)),
                     isHoming: hasHoming,
                     isPickable: false // ★ 분열로 늘어난 화살은 주울 수 없음!
                 });
@@ -216,7 +216,7 @@ function executeBasicAttack(wMouseX, wMouseY) {
     player.lastAttackAngle = clickAngle;
 
     const baseRange = 85;
-    const totalDmg = (player.stats.str * 3) + 5;
+    const totalDmg = attackToHealthDamage(getPlayerAttack());
 
     // 던전 고블린 적중 판정 (사거리 내 + 마우스 부채꼴 방향 판정)
     if (getCombatEnemies().length) {
@@ -242,10 +242,11 @@ function executeBasicAttack(wMouseX, wMouseY) {
 function applyDamageToGoblin(dmg, targetGob, hitOptions = {}) {
     let gob = targetGob || getCombatEnemies()[0];
     if (!gob || !gob.active) return;
+    markEnemyHealthVisible(gob);
     if (gob.practice) { damagePracticeMonster(dmg, gob, hitOptions); return; }
 
     gob.hp -= dmg;
-    addFloatingText(gob.x, gob.y - gob.size, dmg, "orange"); // 딜 캐치 텍스트
+    addFloatingText(gob.x, gob.y - gob.size, dmg / 2, "orange"); // 공격력 단위로 표시
     if (gob.hp > 0 && typeof triggerGoblinHitVisual === "function") {
         triggerGoblinHitVisual(gob, hitOptions);
     }
@@ -253,6 +254,7 @@ function applyDamageToGoblin(dmg, targetGob, hitOptions = {}) {
     // 고블린 체력 소진 시 미로 통로 랜덤 위치에 리스폰 및 경험치 처리
     if (gob.hp <= 0) {
         gob.hp = gob.maxHp;
+        gob.healthVisibleUntil = 0;
         
         // 미로 스폰 포인트 목록에서 랜덤 선택
         if (typeof GOBLIN_SPAWN_POINTS !== "undefined" && GOBLIN_SPAWN_POINTS.length > 0) {
@@ -283,7 +285,7 @@ function applyDamageToGoblin(dmg, targetGob, hitOptions = {}) {
 }
 
 setTimeout(() => {
-    updateQuickSlotUI();
+    if (typeof updateQuickSlotUI === "function") updateQuickSlotUI();
     if (typeof updateArrowCountUI === "function") updateArrowCountUI();
 }, 100); // 로드 시 UI 강제 갱신
 // [MOD-015-END]

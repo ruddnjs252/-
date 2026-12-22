@@ -94,7 +94,7 @@ let player = {
     acquiredJobs: [], 
     consumableSlots: [null, null, null, null, null],
     level: 1, exp: 0, maxExp: 100, 
-    maxHp: 9, currentHp: 9, 
+    baseMaxHp: 10, maxHp: 10, currentHp: 10, bonusHp: 0,
     maxStamina: 9, currentStamina: 9, staminaRegenTimer: 0, 
     maxMana: 9, currentMana: 9, 
     knockbackDirX: 0, knockbackDirY: 0, 

@@ -15,7 +15,7 @@ const MAP_DATA = {
     },
     dungeon: {
         // 기존 단일 고블린 하위 호환 유지
-        goblin: { x: 1500, y: 1350, size: 30, hp: 150, maxHp: 150, name: "고블린 lv1", speed: 0.7, damage: 1, expReward: 25, active: false },
+        goblin: { x: 1500, y: 1350, size: 30, hp: 6, maxHp: 6, name: "고블린 lv1", speed: 0.7, damage: 1, expReward: 25, active: false },
         portal: { x: 1460, y: 1650, w: 80, h: 40, color: "purple", name: "길드 귀환 포탈" },
         // ★ [임시 미로 지형 벽돌] (중앙 광장 1500,1500 기준 사방 회랑 미로)
         walls: [

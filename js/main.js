@@ -480,9 +480,8 @@
                             }
                         } else {
                             if (Math.random() < 0.04) { 
-                                player.currentHp -= gob.damage;
-                                addFloatingText(pCenterX, player.y - 10, gob.damage, "red");
-                                if (player.currentHp < 0) player.currentHp = 0; 
+                                const hit = applyPlayerDamage(gob.damage);
+                                addFloatingText(pCenterX, player.y - 10, hit.absorbed ? "방어막" : hit.damage / 2, "red");
                             }
                         }
                     }
@@ -535,7 +534,7 @@
                     ctx.fillStyle = "white"; ctx.font = "bold 9px sans-serif"; 
                     ctx.textAlign = "center"; ctx.textBaseline = "middle";
                     ctx.fillText(gob.name, gob.x, tagY + 6);
-                    ctx.fillStyle = "red"; ctx.fillRect(gob.x - 25, tagY + 12, 50 * Math.max(0, gob.hp / gob.maxHp), 2.5);
+                    drawEnemyHearts(ctx, gob, now);
                 });
             }
 
@@ -1044,33 +1043,8 @@
 
             ctx.restore(); 
 
-            // HUD
-            const hudX = 10, hudY = 10, hudW = 210, hudH = 95;
-            ctx.fillStyle = "rgba(0, 0, 0, 0.75)"; ctx.fillRect(hudX, hudY, hudW, hudH);
-            ctx.fillStyle = "white"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
-            ctx.fillText(`[Lv.${player.level}] ${player.name}`, hudX + 10, hudY + 10); 
-
-            const barW = 180, barH = 10;
-            let currentBarY = hudY + 30;
-
-            ctx.fillStyle = "rgba(0, 0, 0, 0.9)"; ctx.fillRect(hudX + 15, currentBarY, barW, barH);
-            ctx.fillStyle = "red"; ctx.fillRect(hudX + 15, currentBarY, barW * (Math.max(0, player.currentHp) / player.maxHp), barH);
-            ctx.fillStyle = "white"; ctx.font = "10px sans-serif"; ctx.fillText(`HP: ${Math.floor(player.currentHp)}/${player.maxHp}`, hudX + 20, currentBarY - 1);
-            currentBarY += 15;
-
-            ctx.fillStyle = "rgba(0, 0, 0, 0.9)"; ctx.fillRect(hudX + 15, currentBarY, barW, barH);
-            ctx.fillStyle = "yellow"; ctx.fillRect(hudX + 15, currentBarY, barW * (player.currentStamina / player.maxStamina), barH);
-            ctx.fillStyle = "black"; ctx.fillText(`ST: ${Math.floor(player.currentStamina)}/${player.maxStamina}`, hudX + 20, currentBarY - 1);
-            currentBarY += 15;
-
-            ctx.fillStyle = "rgba(0, 0, 0, 0.9)"; ctx.fillRect(hudX + 15, currentBarY, barW, barH);
-            ctx.fillStyle = "dodgerblue"; ctx.fillRect(hudX + 15, currentBarY, barW * (player.currentMana / player.maxMana), barH);
-            ctx.fillStyle = "white"; ctx.fillText(`MP: ${Math.floor(player.currentMana)}/${player.maxMana}`, hudX + 20, currentBarY - 1);
-            currentBarY += 15;
-
-            ctx.fillStyle = "rgba(0, 0, 0, 0.9)"; ctx.fillRect(hudX + 15, currentBarY, barW, barH - 2);
-            ctx.fillStyle = "limegreen"; ctx.fillRect(hudX + 15, currentBarY, barW * (player.exp / player.maxExp), barH - 2);
-            ctx.fillStyle = "black"; ctx.fillText(`EXP: ${Math.floor(player.exp)}/${player.maxExp}`, hudX + 20, currentBarY - 2);
+            // 체력, 추가 하트, 방어막 및 스태미나 HUD.
+            drawHealthHud(ctx, 10, 10);
 
             requestAnimationFrame(gameLoop);
         }

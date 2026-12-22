@@ -9,17 +9,18 @@ const ITEM_DB = {
         color: "rgba(120, 120, 150, 0.9)", 
         icon: "assets/items/sword_basic.png",
         stats: { str: 5 }, 
+        grade: "rare", attack: 0.5,
         maxSockets: 3,
         desc: "모험가들이 널리 사용하는 기본 검이다."
     }, 
-    // [철갑옷]: 장비(equip) 타입 지정, 갑옷 슬롯(chest) 전용, 체력(hp) +10, 소켓 2칸
+    // 철갑옷은 방어막만 제공합니다. 개수와 등급은 개발용 임시값입니다.
     "armor_iron":   { 
         name: "철갑옷", 
         type: "equip", 
         equipSlot: "chest", 
         shape: [[1, 1], [1, 1]], 
         color: "rgba(80, 80, 80, 0.9)", 
-        stats: { hp: 10 }, 
+        grade: "uncommon", devShieldCount: 3, // TODO: 기획 확정 필요 — 등급과 소켓은 기존 2칸 유지.
         maxSockets: 2,
         desc: "단단한 철판을 덧대어 만든 묵직한 갑옷이다."
     },    
@@ -32,11 +33,16 @@ const ITEM_DB = {
         healAmount: 50,
         desc: "체력을 50 회복시켜 주는 붉은 물약이다."
     }, 
+    "heart_pickup": {
+        name: "하트", type: "consumable", effect: "heart", shape: [[1]],
+        color: "#d82740", desc: "빨간 하트를 회복하고 남은 양은 노란 하트로 얻습니다."
+    },
     // [ㄱ자 도끼]: 주무기(mainWeapon) 전용
     "axe_battle":   { 
         name: "ㄱ자 도끼", 
         type: "equip", 
         equipSlot: "mainWeapon", 
+        grade: "common", maxSockets: 1,
         shape: [[1, 1], [1, 0], [1, 0]], 
         color: "rgba(180, 100, 50, 0.9)",
         desc: "독특한 모양으로 제작된 강력한 전투 도끼다."
@@ -49,6 +55,7 @@ const ITEM_DB = {
         color: "#8B4513", 
         shape: [[1],[1],[1]], 
         stats: { str: 0, mana: 8 }, 
+        grade: "uncommon",
         maxSockets: 2, 
         desc: "마력을 집중하기 좋은 튼튼한 나무 지팡이."
     },
@@ -58,6 +65,7 @@ const ITEM_DB = {
         type: "equip",
         equipSlot: "mainWeapon",
         weaponType: "bow",
+        grade: "rare",
         color: "#8B5A2B",
         shape: [[1], [1], [1]],
         stats: { str: 2 },
@@ -81,6 +89,11 @@ const ITEM_DB = {
         color: "#ff4444", 
         enchantEffect: { stat: "str", value: 5, name: "강타(+5)" },
         desc: "무기에 바르면 힘을 대폭 올려주는 주문서다."
+    },
+    "scroll_protection": {
+        name: "보호 두루마리", type: "enchant", shape: [[1]], color: "#aeb3bf",
+        enchantEffect: { type: "protection", name: "보호" },
+        desc: "갑옷 방어막의 경도를 올립니다. 최대 5단계."
     },
     // ★ 활 전용 인챈트 두루마리: 추격
     "scroll_homing": {

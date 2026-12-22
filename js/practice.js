@@ -208,14 +208,14 @@ function spawnPracticeMonster(level = practiceState.level) {
     player.lockedTarget = null;
     projectiles = [];
     MAP_DATA.practice.goblins = [{ ...MAP_DATA.practice.monsterSpawn, id: "practice-monster", practice: true,
-        name: `고블린 lv${level}`, size: 30, hp: 120, maxHp: 120,
-        speed: 0.65 + (level - 1) * 0.08, damage: 2, expReward: 0, active: true, attackWait: 0 }];
+        name: `고블린 lv${level}`, size: 30, hp: HEALTH_RULES.goblinHearts * 2, maxHp: HEALTH_RULES.goblinHearts * 2,
+        speed: 0.65 + (level - 1) * 0.08, damage: attackToHealthDamage(HEALTH_RULES.goblinAttack), expReward: 0, active: true, attackWait: 0 }];
 }
 
 function damagePracticeMonster(damage, monster, hitOptions = {}) {
     if (!isPracticeRoom() || !MAP_DATA.practice.goblins.includes(monster) || !monster.active) return;
     monster.hp = Math.max(0, monster.hp - damage);
-    addFloatingText(monster.x, monster.y - monster.size, damage, "orange");
+    addFloatingText(monster.x, monster.y - monster.size, damage / 2, "orange");
     if (monster.hp > 0 && typeof triggerGoblinHitVisual === "function") {
         triggerGoblinHitVisual(monster, hitOptions);
     }
@@ -287,9 +287,9 @@ function updatePracticeRoom(milliseconds) {
             if(!checkObstacleCollision(x-monster.size/2,y-monster.size/2,monster.size,monster.size)) {monster.x=x;monster.y=y;}
         }
     } else if(monster.attackWait===0 && !isPlayerAirborne()) {
-        player.currentHp=Math.max(0,player.currentHp-monster.damage);
+        const hit = applyPlayerDamage(monster.damage);
         monster.attackWait=900;
-        addFloatingText(player.x,player.y-20,monster.damage,"red");
+        addFloatingText(player.x,player.y-20,hit.absorbed ? "방어막" : hit.damage / 2,"red");
     }
 }
 
@@ -353,7 +353,7 @@ function choosePracticeWeapon(baseId) {
 function getPracticeEnchantChoices(index) {
     const weapon=player.equipment.mainWeapon, base=weapon && ITEM_DB[weapon.baseId];
     if(!base || !Number.isInteger(index) || index<0 || index>=(base.maxSockets||0)) return [];
-    return Object.entries(ITEM_DB).filter(([id,item])=>item.type==="enchant" &&
+    return Object.entries(ITEM_DB).filter(([id,item])=>item.type==="enchant" && item.enchantEffect?.type!=="protection" &&
         (!item.enchantEffect?.type || weapon.baseId==="bow_basic" || base.weaponType==="bow") &&
         !(weapon.sockets||[]).some((socket,i)=>i!==index && (typeof socket==="string"?socket:socket?.baseId)===id)).map(([id])=>id);
 }
