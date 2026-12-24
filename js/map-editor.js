@@ -9,7 +9,8 @@
         mobSpawn: "몹 스폰", revivalSpawn: "부활 스폰", npcSpawn: "NPC 스폰", select: "선택", erase: "지우기" };
     const glyphs = { stairs: "계", chest: "상", mobSpawn: "몹", revivalSpawn: "부", npcSpawn: "N" };
     const state = { entries: new Map(), world: 1, currentKey: null, tool: "floor", x: null, y: null,
-        selectedObject: null, options: { direction: "undecided", grade: "undecided", mob: "goblin" }, stroke: null, counters: {}, storageAvailable: true };
+        selectedObject: null, options: { direction: "undecided", grade: "undecided", mob: "goblin" }, stroke: null, counters: {}, storageAvailable: true,
+        patterns: [], selectedPattern: "", patternStorageAvailable: true };
 
     shell.innerHTML = `
       <header class="me-topbar">
@@ -26,10 +27,20 @@
           <label class="me-label">월드 번호</label>
           <details id="meWorldDetails" class="me-world-picker"><summary id="meWorldSummary">월드 1</summary><div class="me-world-dropdown"><div id="meWorldList" class="me-world-list"></div><div class="me-world-custom"><input id="meWorldNumber" type="number" min="1" step="1" aria-label="직접 입력할 월드 번호" placeholder="번호 입력"><button type="button" id="meWorldGo" class="me-button small">선택</button></div></div></details>
           <p class="me-hint">번호는 이 브라우저 기준입니다. 다른 기기나 GitHub의 파일과 중복될 수 있습니다.</p>
+          <div class="me-section-title">출입구 패턴</div>
+          <label class="me-label" for="mePatternSelect">새 블록에 적용할 패턴</label>
+          <select id="mePatternSelect" aria-label="출입구 패턴"></select>
+          <p class="me-hint">패턴은 이 브라우저와 게임 주소에만 저장됩니다. 다른 브라우저·기기·주소에는 자동으로 옮겨지지 않으며 브라우저 데이터 삭제 시 사라집니다.</p>
+          <div class="me-pattern-actions"><input id="mePatternName" maxlength="80" aria-label="패턴 이름" placeholder="새 패턴 이름"><button type="button" id="mePatternSave" class="me-button small">현재 출입구 저장</button></div>
+          <button type="button" id="mePatternDelete" class="me-button small me-pattern-delete">선택한 패턴 삭제</button>
+          <label class="me-label">새 블록 크기</label>
+          <div class="me-size-row me-new-size"><label>가로<input id="meNewWidth" type="number" min="1" max="64" step="1" value="${M.CONFIG.defaultWidth}"></label><label>세로<input id="meNewHeight" type="number" min="1" max="64" step="1" value="${M.CONFIG.defaultHeight}"></label></div>
+          <div id="mePatternPreview" class="me-pattern-preview" aria-live="polite"></div>
           <div class="me-section-title">블록 목록 <span id="meBlockCount">0</span></div><div id="meBlockList" class="me-block-list"></div>
           <div class="me-section-title">블록 정보</div>
           <div class="me-info-row"><span>블록 번호</span><strong id="meBlockId">—</strong></div>
           <div class="me-size-row"><label>가로<input id="meWidth" type="number" min="1" max="64" step="1"></label><label>세로<input id="meHeight" type="number" min="1" max="64" step="1"></label><button type="button" id="meResize" class="me-button small">적용</button></div>
+          <div id="meResizePreview" class="me-pattern-preview" aria-live="polite"></div>
           <p class="me-hint">초기 16×16은 예시입니다. 크기를 직접 바꿀 수 있습니다.</p>
           <label class="me-label" for="meMemo">의도 메모</label><textarea id="meMemo" rows="4" placeholder="이 블록의 의도를 적어주세요"></textarea>
         </aside>
@@ -72,17 +83,91 @@
         state.counters[world] = Math.max(state.counters[world] || 0, id);
         persistCounters();
     }
+    const patternStorageKey = "utu-map-editor-entrance-patterns-v1";
+    try {
+        const raw = localStorage.getItem(patternStorageKey);
+        if (raw) {
+            const data = JSON.parse(raw);
+            if (data.version !== 1 || !Array.isArray(data.patterns) || typeof data.selectedId !== "string") throw new Error("저장된 패턴 형식 오류");
+            const ids = new Set();
+            for (const pattern of data.patterns) {
+                if (!pattern || typeof pattern.id !== "string" || !pattern.id || ids.has(pattern.id) ||
+                    typeof pattern.name !== "string" || !pattern.name.trim() || pattern.name.length > 80) throw new Error("저장된 패턴 형식 오류");
+                M.patternCoverage(pattern, pattern.size?.width, pattern.size?.height);
+                ids.add(pattern.id);
+            }
+            state.patterns = data.patterns;
+            state.selectedPattern = ids.has(data.selectedId) ? data.selectedId : "";
+        }
+    } catch { state.patternStorageAvailable = false; }
+    function persistPatterns(patterns, selectedId) {
+        if (!state.patternStorageAvailable) throw new Error("패턴 저장소를 읽을 수 없습니다. 기존 데이터를 보호하기 위해 저장하지 않았습니다.");
+        try { localStorage.setItem(patternStorageKey, JSON.stringify({ version: 1, patterns, selectedId })); }
+        catch { throw new Error("브라우저에 패턴을 저장하지 못했습니다. 저장 공간이나 브라우저 설정을 확인해 주세요."); }
+        state.patterns = patterns;
+        state.selectedPattern = selectedId;
+    }
+    const selectedPattern = () => state.patterns.find(pattern => pattern.id === state.selectedPattern) || null;
+    const coordinates = positions => positions.map(({ x, y }) => `(${x}, ${y})`).join(", ");
+    function renderPatternPreview() {
+        const root = el("mePatternPreview"), pattern = selectedPattern();
+        root.classList.remove("warning");
+        if (!state.patternStorageAvailable) { root.textContent = "패턴 저장소를 읽을 수 없습니다. 기존 데이터를 보호하고 있습니다."; root.classList.add("warning"); return; }
+        if (!pattern) { root.textContent = "패턴 없음: 출입구 없이 새 블록을 만듭니다."; return; }
+        try {
+            const width = Number(el("meNewWidth").value), height = Number(el("meNewHeight").value);
+            const result = M.patternCoverage(pattern, width, height);
+            root.textContent = `저장 크기 ${pattern.size.width}×${pattern.size.height} → 새 크기 ${width}×${height}. 좌표는 이동하지 않습니다. 적용 ${result.inside.length}개: ${coordinates(result.inside) || "없음"}.` +
+                (result.outside.length ? ` 범위 밖 ${result.outside.length}개: ${coordinates(result.outside)}. 생성 전 확인합니다.` : " 범위 밖 없음.");
+            root.classList.toggle("warning", result.outside.length > 0);
+        } catch (error) { root.textContent = error.message; root.classList.add("warning"); }
+    }
+    function renderResizePreview() {
+        const root = el("meResizePreview"), block = entry()?.block;
+        root.classList.remove("warning");
+        if (!block) { root.textContent = ""; return; }
+        try {
+            const width = Number(el("meWidth").value), height = Number(el("meHeight").value);
+            const result = M.patternCoverage({ size: block.size, entrances: M.entrancePositions(block) }, width, height);
+            root.textContent = result.outside.length ? `크기 변경 시 범위 밖 출입구 ${result.outside.length}개: ${coordinates(result.outside)}. 적용 전 확인합니다.` : "크기 변경 시 범위 밖 출입구 없음. 좌표는 이동하지 않습니다.";
+            root.classList.toggle("warning", result.outside.length > 0);
+        } catch (error) { root.textContent = error.message; root.classList.add("warning"); }
+    }
+    function renderPatterns() {
+        const select = el("mePatternSelect"); select.replaceChildren();
+        const none = document.createElement("option"); none.value = ""; none.textContent = "패턴 없음"; select.appendChild(none);
+        for (const pattern of state.patterns) {
+            const option = document.createElement("option"); option.value = pattern.id;
+            option.textContent = `${pattern.name} (${pattern.size.width}×${pattern.size.height}, ${pattern.entrances.length}개)`; select.appendChild(option);
+        }
+        select.value = state.selectedPattern;
+        el("mePatternDelete").disabled = !selectedPattern() || !state.patternStorageAvailable;
+        el("mePatternSave").disabled = !entry() || !state.patternStorageAvailable;
+        renderPatternPreview();
+    }
     function addNewBlock(initial = false) {
         const id = (state.counters[state.world] || 0) + 1;
         if (!Number.isSafeInteger(id) || id > 999) { status("이 월드의 3자리 블록 번호를 모두 사용했습니다.", true); return; }
-        const block = M.createBlock(state.world, id);
+        let block;
+        const pattern = selectedPattern();
+        try {
+            const width = Number(el("meNewWidth").value), height = Number(el("meNewHeight").value);
+            block = M.createBlock(state.world, id, width, height);
+            if (pattern) {
+                const result = M.applyEntrancePattern(block, pattern);
+                if (result.outside.length && !window.confirm(`범위 밖 출입구 ${result.outside.length}개는 적용되지 않습니다: ${coordinates(result.outside.slice(0, 12))}${result.outside.length > 12 ? " 외" : ""}\n범위 안의 ${result.inside.length}개만 적용해 새 블록을 만들까요?`)) {
+                    render(); status("새 블록 생성을 취소했습니다."); return;
+                }
+                block = result.block;
+            }
+        } catch (error) { status(error.message, true); return; }
         observeNumber(state.world, id);
         state.currentKey = keyOf(block.world, block.blockId);
-        state.entries.set(state.currentKey, { block, past: [], future: [], saved: initial ? text(block) : null });
+        state.entries.set(state.currentKey, { block, past: [], future: [], saved: initial && !pattern ? text(block) : null });
         state.x = state.y = state.selectedObject = null;
         invalidateValidation();
         render();
-        status(state.storageAvailable ? `${M.filename(block)} 블록을 만들었습니다.` : "번호 기록을 저장할 수 없어 이번 창에서만 번호가 유지됩니다.", !state.storageAvailable);
+        status(state.storageAvailable ? `${M.filename(block)} 블록을 만들었습니다.${pattern ? ` 패턴: ${pattern.name}` : ""}` : "번호 기록을 저장할 수 없어 이번 창에서만 번호가 유지됩니다.", !state.storageAvailable);
     }
     function change(mutator, group = false) {
         const current = entry();
@@ -266,6 +351,7 @@
         el("meSelection").textContent = state.x === null ? "선택된 칸 없음" : `선택 ${state.x}, ${state.y}`;
         for (const id of ["meWidth", "meHeight", "meResize", "meMemo", "meValidate", "meExportTop", "meExportSide"]) el(id).disabled = !block;
         el("meUndo").disabled = !current || !current.past.length; el("meRedo").disabled = !current || !current.future.length;
+        renderPatterns(); renderResizePreview();
     }
     function positionCell(cell) {
         if (!cell || !board.contains(cell)) return;
@@ -309,6 +395,34 @@
     board.addEventListener("pointerleave", () => { el("meCursor").textContent="좌표 —"; });
 
     el("meNew").addEventListener("click", () => addNewBlock());
+    for (const id of ["meNewWidth", "meNewHeight"]) el(id).addEventListener("input", renderPatternPreview);
+    for (const id of ["meWidth", "meHeight"]) el(id).addEventListener("input", renderResizePreview);
+    el("mePatternSelect").addEventListener("change", event => {
+        const id = event.currentTarget.value;
+        try { persistPatterns(state.patterns, id); status(id ? "새 블록에 사용할 출입구 패턴을 선택했습니다." : "패턴 적용을 해제했습니다."); }
+        catch (error) { state.selectedPattern = id; status(`${error.message} 선택은 이번 창에서만 유지됩니다.`, true); }
+        renderPatterns();
+    });
+    el("mePatternSave").addEventListener("click", () => {
+        const current = entry(); if (!current) return;
+        const name = el("mePatternName").value.trim(), entrances = M.entrancePositions(current.block);
+        if (!name) { status("패턴 이름을 입력해 주세요.", true); return; }
+        if (state.patterns.some(pattern => pattern.name === name)) { status("같은 이름의 패턴이 있습니다. 다른 이름을 입력해 주세요.", true); return; }
+        if (!entrances.length) { status("현재 블록에 저장할 출입구가 없습니다.", true); return; }
+        let id = `${Date.now()}`, suffix = 0;
+        while (state.patterns.some(pattern => pattern.id === id)) id = `${Date.now()}-${++suffix}`;
+        const pattern = { id, name, size: { ...current.block.size }, entrances };
+        try {
+            persistPatterns([...state.patterns, pattern], id);
+            el("mePatternName").value = ""; renderPatterns(); status(`출입구 ${entrances.length}개를 '${name}' 패턴으로 저장했습니다.`);
+        } catch (error) { status(error.message, true); }
+    });
+    el("mePatternDelete").addEventListener("click", () => {
+        const pattern = selectedPattern(); if (!pattern) return;
+        if (!window.confirm(`'${pattern.name}' 패턴을 삭제할까요? 이미 만든 블록은 바뀌지 않습니다.`)) return;
+        try { persistPatterns(state.patterns.filter(item => item.id !== pattern.id), ""); renderPatterns(); status(`'${pattern.name}' 패턴을 삭제했습니다.`); }
+        catch (error) { status(error.message, true); }
+    });
     el("meUndo").addEventListener("click", () => history("undo"));
     el("meRedo").addEventListener("click", () => history("redo"));
     el("meWorldGo").addEventListener("click", () => switchWorld(Number(el("meWorldNumber").value)));
@@ -322,9 +436,11 @@
         try {
             const width=Number(el("meWidth").value), height=Number(el("meHeight").value);
             const result=M.resize(current.block,width,height);
-            if (result.clipped && !window.confirm("크기를 줄이면 범위 밖 타일과 배치물이 삭제됩니다. 계속할까요?")) {
+            const outside=M.patternCoverage({ size: current.block.size, entrances: M.entrancePositions(current.block) }, width, height).outside;
+            const entranceWarning=outside.length ? `\n범위 밖 출입구 ${outside.length}개: ${coordinates(outside.slice(0, 12))}${outside.length > 12 ? " 외" : ""}` : "";
+            if (result.clipped && !window.confirm(`크기를 줄이면 범위 밖 타일과 배치물이 삭제됩니다.${entranceWarning}\n계속할까요?`)) {
                 el("meWidth").value=current.block.size.width; el("meHeight").value=current.block.size.height;
-                status("크기 변경을 취소했습니다."); return;
+                renderResizePreview(); status("크기 변경을 취소했습니다."); return;
             }
             change(block => { block.size=result.block.size; block.tiles=result.block.tiles; block.objects=result.block.objects; });
             state.selectedObject=null;

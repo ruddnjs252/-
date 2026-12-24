@@ -76,6 +76,37 @@
         return { block: next, clipped };
     }
 
+    // 출입구 규칙은 정하지 않고, 사용자가 지정한 타일 좌표만 기록합니다.
+    function entrancePositions(block) {
+        const positions = [];
+        block.tiles.forEach((row, y) => row.forEach((tile, x) => {
+            if (tile === "entrance") positions.push({ x, y });
+        }));
+        return positions;
+    }
+
+    function patternCoverage(pattern, width, height) {
+        checkSize(width, height);
+        if (!pattern || !Array.isArray(pattern.entrances) || !pattern.size) throw new Error("출입구 패턴 형식이 올바르지 않습니다.");
+        checkSize(pattern.size.width, pattern.size.height);
+        const inside = [], outside = [], seen = new Set();
+        for (const position of pattern.entrances) {
+            const x = position?.x, y = position?.y, key = `${x},${y}`;
+            if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 ||
+                x >= pattern.size.width || y >= pattern.size.height || seen.has(key)) throw new Error("출입구 패턴 좌표가 올바르지 않습니다.");
+            seen.add(key);
+            (x < width && y < height ? inside : outside).push({ x, y });
+        }
+        return { inside, outside };
+    }
+
+    function applyEntrancePattern(block, pattern) {
+        const result = patternCoverage(pattern, block.size.width, block.size.height);
+        const next = copy(block);
+        for (const { x, y } of result.inside) next.tiles[y][x] = "entrance";
+        return { block: next, ...result };
+    }
+
     function makeObject(type, x, y, options = {}) {
         if (!OBJECT_TYPES.includes(type)) throw new Error("알 수 없는 배치물입니다.");
         const object = { type, x, y };
@@ -87,5 +118,5 @@
     }
 
     function filename(block) { return `W${block.world}-${String(block.blockId).padStart(3, "0")}.json`; }
-    global.UTUMapEditorModel = Object.freeze({ FORMAT_VERSION, CONFIG, TILE_TYPES, OBJECT_TYPES, OPTIONS, copy, createBlock, validate, parse, resize, makeObject, filename });
+    global.UTUMapEditorModel = Object.freeze({ FORMAT_VERSION, CONFIG, TILE_TYPES, OBJECT_TYPES, OPTIONS, copy, createBlock, validate, parse, resize, entrancePositions, patternCoverage, applyEntrancePattern, makeObject, filename });
 })(globalThis);
