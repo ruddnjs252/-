@@ -269,7 +269,7 @@ function practiceNextWaypoint(monster) {
 
 function updatePracticeRoom(milliseconds) {
     if (!isPracticeRoom() || gameState !== "playing" || isMenuOpen) return;
-    if (player.currentHp <= 0) { resetPracticePlayer(); addFloatingText(player.x,player.y-35,"연습 위치에서 회복했습니다","white"); }
+    if (player.currentHp + (player.bonusHp || 0) <= 0) { resetPracticePlayer(); addFloatingText(player.x,player.y-35,"연습 위치에서 회복했습니다","white"); }
     if (practiceState.respawn>0) {
         practiceState.respawn -= milliseconds;
         if(practiceState.respawn<=0) spawnPracticeMonster();

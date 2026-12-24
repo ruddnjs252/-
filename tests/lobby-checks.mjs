@@ -53,8 +53,8 @@ export async function checkLobby({ send, evaluate, until, capture, entryOnly = f
     await evaluate(`document.getElementById('loginNameInput').value = '로비검사'; submitLogin()`);
     await tap('#animSkipMsg');
     await until(`gameState === 'lobby'`);
-    assert.equal(await evaluate(`document.querySelectorAll('.lobby-layout button').length`), 7);
-    assert.equal(await evaluate(`document.querySelectorAll('.lobby-layout button:disabled').length`), 4);
+    assert.equal(await evaluate(`document.querySelectorAll('.lobby-layout button').length`), 6);
+    assert.equal(await evaluate(`document.querySelectorAll('.lobby-layout button:disabled').length`), 1);
     assert.equal(await evaluate(`document.getElementById('wpn_sword')`), null);
     assert.equal(await evaluate('player.equipment.mainWeapon'), null);
     const originalIds = await allItemIds();
@@ -121,7 +121,9 @@ export async function checkLobby({ send, evaluate, until, capture, entryOnly = f
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
     assert.equal(await evaluate('gameState'), 'lobby');
     const prepared = await evaluate(`JSON.stringify({ equipment: player.equipment, items: myInventoryItems, storage: personalStorage })`);
-    await click('#lobbyOnlineButton .lobby-mode-label');
+    await click('#lobbyOnlineButton');
+    assert.equal(await evaluate(`document.getElementById('inventoryUI').classList.contains('preparation-lobby')`),true);
+    await click('.preparation-start');
     const entered = await evaluate(`({ state: gameState, map: currentMap, x: player.x, y: player.y, goblins: MAP_DATA.dungeon.goblins.length, chests: MAP_DATA.dungeon.chests.length, weapon: player.equipment.mainWeapon.id })`);
     assert.deepEqual(entered, { state: 'playing', map: 'dungeon', x: 1500, y: 1500, goblins: 12, chests: 5, weapon: 'item_sword_1' });
     console.log('준비 장비로 던전 직행 확인');
@@ -149,5 +151,5 @@ export async function checkLobby({ send, evaluate, until, capture, entryOnly = f
     assert.equal(await evaluate('gameState'), 'playing');
     assert.equal(await evaluate('currentMap'), 'guild');
     console.log('던전 직행·장비 보존·중복 지급 방지·이동/공격·기존 길드 창고 복귀 확인');
-    return { menus: 7, itemCount: originalIds.length, equipment: entered.weapon, dungeon: { goblins: entered.goblins, chests: entered.chests }, screenWidths: entryOnly ? [1280] : [1280, 768, 390] };
+    return { menus: 6, itemCount: originalIds.length, equipment: entered.weapon, dungeon: { goblins: entered.goblins, chests: entered.chests }, screenWidths: entryOnly ? [1280] : [1280, 768, 390] };
 }

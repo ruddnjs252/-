@@ -76,10 +76,57 @@ function attackToHealthDamage(attack) {
     return Math.max(0, Math.round(attack * 2));
 }
 
+// 현재 총 체력과 별도로 각 하트에 남은 반 칸을 기억합니다.
+// 서로 떨어진 방어막을 착용해도 피해가 엉뚱한 하트로 옮겨가지 않습니다.
+function getPlayerHeartLayout() {
+    const count = Math.ceil(player.maxHp / 2);
+    if (!player.heartLayout) player.heartLayout = { red: [], yellow: [] };
+    const layout = player.heartLayout;
+    const sync = (cells, target, limitFor) => {
+        while (cells.length < count) cells.push(0);
+        // 하트 수가 바뀌더라도 남은 체력은 빈 칸에 다시 배치합니다.
+        cells.length = count;
+        let total = cells.reduce((sum, value) => sum + value, 0);
+        if (total > target) {
+            for (let i = count - 1; i >= 0 && total > target; i--) {
+                const amount = Math.min(cells[i], total - target);
+                cells[i] -= amount; total -= amount;
+            }
+        } else if (total < target) {
+            for (let i = 0; i < count && total < target; i++) {
+                const amount = Math.min(limitFor(i) - cells[i], target - total);
+                if (amount > 0) { cells[i] += amount; total += amount; }
+            }
+        }
+    };
+    sync(layout.red, player.currentHp, i => Math.min(2, Math.max(0, player.maxHp - i * 2)));
+    sync(layout.yellow, player.bonusHp || 0, () => 2);
+    return layout;
+}
+
 function applyPlayerDamage(damage) {
     if (!Number.isFinite(damage) || damage <= 0) return { absorbed: false, damage: 0 };
     const armor = player.equipment?.chest;
     const shields = getArmorShields(armor);
+    const layout = getPlayerHeartLayout();
+    let remaining = damage;
+    let dealt = 0;
+    // 보호되지 않은 노란 하트, 빨간 하트 순으로 오른쪽부터 닳습니다.
+    for (const type of ["yellow", "red"]) {
+        for (let i = layout[type].length - 1; i >= 0 && remaining > 0; i--) {
+            if (shields[i]?.remaining > 0) continue;
+            const amount = Math.min(layout[type][i], remaining);
+            if (amount <= 0) continue;
+            layout[type][i] -= amount;
+            if (type === "yellow") player.bonusHp -= amount;
+            else player.currentHp -= amount;
+            remaining -= amount;
+            dealt += amount;
+        }
+    }
+    // TODO: 기획 확정 필요 — 남은 피해를 같은 공격에서 방어막으로 넘기지 않습니다.
+    if (dealt > 0) return { absorbed: false, damage: dealt };
+
     // 화면 오른쪽에 있는 방어막부터 차례대로 닳습니다.
     let shield = null;
     for (let i = shields.length - 1; i >= 0; i--) {
@@ -91,13 +138,7 @@ function applyPlayerDamage(damage) {
         if (!hasWorkingArmor(armor) && typeof updatePlayerTotalStats === "function") updatePlayerTotalStats();
         return { absorbed: true, broken: shield.remaining === 0, damage: 0 };
     }
-    let remaining = damage;
-    const bonusDamage = Math.min(player.bonusHp || 0, remaining);
-    player.bonusHp = Math.max(0, (player.bonusHp || 0) - bonusDamage);
-    remaining -= bonusDamage;
-    const redDamage = Math.min(player.currentHp, remaining);
-    player.currentHp = Math.max(0, player.currentHp - redDamage);
-    return { absorbed: false, damage: bonusDamage + redDamage };
+    return { absorbed: false, damage: 0 };
 }
 
 function consumeHeartPickup(amount = 2) {
@@ -140,12 +181,18 @@ function drawHeart(context, x, y, size, amount, fill, outline = "#62131b") {
     context.restore();
 }
 
+function healthHudHeight() {
+    return 37 + Math.max(1, Math.ceil(Math.ceil(player.maxHp / 2) / 10)) * 24 +
+        Math.max(1, Math.ceil(player.maxStamina / 10)) * 13 + 17;
+}
+
 function drawHealthHud(context, x, y) {
     const heartCount = Math.ceil(player.maxHp / 2);
+    const layout = getPlayerHeartLayout();
     const columns = 10, size = 20, gap = 3;
     const heartRows = Math.max(1, Math.ceil(heartCount / columns));
     const staminaRows = Math.max(1, Math.ceil(player.maxStamina / 10));
-    const height = 37 + heartRows * 24 + staminaRows * 13 + 17;
+    const height = healthHudHeight();
     context.save();
     context.fillStyle = "rgba(0, 0, 0, 0.75)"; context.fillRect(x, y, 250, height);
     context.fillStyle = "white"; context.font = "bold 13px sans-serif"; context.textAlign = "left"; context.textBaseline = "top";
@@ -156,22 +203,17 @@ function drawHealthHud(context, x, y) {
     const color = colors[Math.max(0, (getProtectionLevel(armor) || 1) - 1)];
     for (let i = 0; i < heartCount; i++) {
         const hx = x + 10 + (i % columns) * (size + gap), hy = y + 29 + Math.floor(i / columns) * 24;
-        drawHeart(context, hx, hy, size, Math.max(0, Math.min(2, player.currentHp - i * 2)), "#ec3543");
-        const yellow = Math.max(0, Math.min(2, (player.bonusHp || 0) - i * 2));
+        drawHeart(context, hx, hy, size, layout.red[i] || 0, "#ec3543");
+        const yellow = layout.yellow[i] || 0;
         if (yellow) drawHeart(context, hx + 5, hy + 5, 10, yellow, "#f5d35e", "#b38d20");
         const shield = shields[i];
-        if (shield) {
+        if (shield && shield.remaining > 0) {
             context.save();
-            if (shield.remaining <= 0) context.globalAlpha = 0.45;
             heartPath(context, hx - 2, hy - 2, size + 4);
             context.strokeStyle = color; context.lineWidth = 3; context.stroke();
-            if (shield.remaining > 0 && shield.remaining < shield.maxHits) {
+            if (shield.remaining < shield.maxHits) {
                 context.beginPath(); context.moveTo(hx + 10, hy + 1); context.lineTo(hx + 7, hy + 8); context.lineTo(hx + 12, hy + 11); context.lineTo(hx + 8, hy + 18);
                 context.strokeStyle = "#222"; context.lineWidth = 1.5; context.stroke();
-            } else if (shield.remaining <= 0) {
-                context.beginPath(); context.moveTo(hx + 3, hy + 2); context.lineTo(hx + 17, hy + 17);
-                context.moveTo(hx + 17, hy + 2); context.lineTo(hx + 3, hy + 17);
-                context.strokeStyle = "#7e2227"; context.lineWidth = 2; context.stroke();
             }
             context.restore();
         }
@@ -186,6 +228,35 @@ function drawHealthHud(context, x, y) {
     context.fillStyle = "#202020"; context.fillRect(x + 10, expY, 200, 5);
     context.fillStyle = "#64cf62"; context.fillRect(x + 10, expY, 200 * (player.exp / player.maxExp), 5);
     context.restore();
+}
+
+function renderPreparationHealth() {
+    const inventory = document.getElementById("inventoryUI");
+    const canvas = document.getElementById("preparationHealthCanvas");
+    if (!canvas || !inventory?.classList.contains("preparation-lobby")) return;
+    const scale = 2;
+    const heartCount = Math.ceil(player.maxHp / 2);
+    const heartRows = Math.max(1, Math.ceil(heartCount / 10));
+    const staminaRows = Math.max(1, Math.ceil(player.maxStamina / 10));
+    const viewWidth = Math.min(250, Math.max(140, Math.min(heartCount, 10) * 23 + 15, Math.min(player.maxStamina, 10) * 17 + 15));
+    const viewHeight = 8 + heartRows * 24 + staminaRows * 13;
+    const hud = document.createElement("canvas");
+    hud.width = 250 * scale;
+    hud.height = healthHudHeight() * scale;
+    const hudContext = hud.getContext("2d");
+    if (!hudContext) return;
+    hudContext.scale(scale, scale);
+    drawHealthHud(hudContext, 0, 0);
+    canvas.width = viewWidth * scale;
+    canvas.height = viewHeight * scale;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.scale(scale, scale);
+    // 게임 HUD에서 하트와 스태미나 부분을 그대로 가져와 준비창에 크게 표시합니다.
+    context.drawImage(hud, 0, 25 * scale, viewWidth * scale, viewHeight * scale, 0, 0, viewWidth, viewHeight);
+    const shields = getArmorShields(player.equipment?.chest);
+    const remaining = shields.filter(shield => shield.remaining > 0).length;
+    canvas.setAttribute("aria-label", `체력 ${player.currentHp / 2}/${player.maxHp / 2} 하트, 추가 체력 ${(player.bonusHp || 0) / 2} 하트, 방어막 ${remaining}/${shields.length}개, 스태미나 ${player.currentStamina}/${player.maxStamina}`);
 }
 
 function drawEnemyHearts(context, enemy, now) {

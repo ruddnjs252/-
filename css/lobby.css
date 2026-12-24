@@ -81,7 +81,18 @@
 .lobby-menu:not(:disabled):hover, .lobby-menu:not(:disabled):focus-visible,
 .preparation-start:hover, .preparation-start:focus-visible, .preparation-back:hover, .preparation-back:focus-visible { border-color: #e0c79d; background: #5b5142; }
 .lobby-menu:disabled, .preparation-add:disabled { color: #8e8b85; cursor: default; }
-.lobby-weapons { display: grid; grid-template-columns: 1fr 1.35fr 1fr; align-items: center; gap: clamp(12px, 2vw, 28px); }
+.lobby-weapons { position: relative; display: grid; grid-template-columns: 1fr 1.35fr 1fr; align-items: center; gap: clamp(12px, 2vw, 28px); }
+.lobby-weapons.developer-open .lobby-weapon-card { filter: brightness(.3); pointer-events: none; }
+.lobby-developer-row { position: relative; }
+.lobby-developer-row > #lobbyDeveloperButton { width: 100%; }
+.lobby-map-tool-button { position: absolute; z-index: 2; top: 50%; left: calc(100% + 10px); transform: translateY(-50%); min-width: 128px; white-space: nowrap; }
+.lobby-map-tool-button[hidden] { display: none; }
+.intro-screen.map-tool-screen { box-sizing: border-box; padding: clamp(20px, 5vw, 64px); background: #202123; }
+.map-tool-shell { width: min(1300px, 100%); height: min(820px, 100%); display: flex; flex-direction: column; gap: 20px; }
+.map-tool-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.map-tool-heading h2 { margin: 0; color: #eee8df; font-size: clamp(22px, 3vw, 34px); }
+.map-tool-heading .lobby-menu { min-height: 44px; font-size: 16px; }
+.map-tool-workspace { flex: 1; min-height: 0; border: 1px solid #66625c; background: #292a2c; }
 .lobby-weapon-card { box-sizing: border-box; height: clamp(280px, 57vh, 540px); border: 1px solid #66625c; border-radius: 3px; background: linear-gradient(160deg, #454441, #302f2e); color: #e0dad0; text-align: center; }
 .lobby-weapon-card span { display: inline-block; margin-top: clamp(22px, 4vh, 40px); font-size: clamp(20px, 2.5vw, 34px); }
 .lobby-weapon-main { height: clamp(320px, 65vh, 610px); border-color: #a39887; background: linear-gradient(160deg, #53504a, #353431); }
@@ -89,8 +100,8 @@
 #inventoryUI.preparation-lobby { background: #242526; }
 .preparation-lobby .lobby-storage-return { display: none; }
 .preparation-lobby .preparation-header { position: absolute; display: flex; align-items: center; gap: clamp(10px, 2vw, 22px); top: 5%; left: 5%; right: 5%; height: clamp(46px, 9vh, 76px); }
-.preparation-health { box-sizing: border-box; width: clamp(125px, 25vw, 300px); height: 100%; padding: 8px 12px; border: 1px solid #777; background: #343433; color: #e9e5df; font-size: clamp(12px, 1.6vw, 17px); }
-.preparation-health-track { height: 8px; margin-top: 7px; border: 1px solid #706b65; background: #242424; }
+.preparation-health { box-sizing: border-box; width: clamp(160px, 25vw, 300px); height: 100%; padding: 2px; border: 1px solid #777; background: #343433; }
+.preparation-health canvas { display: block; width: 100%; height: 100%; object-fit: contain; object-position: left center; }
 .preparation-add { width: clamp(42px, 6vw, 70px); height: 100%; font-size: clamp(24px, 3vw, 36px); }
 .preparation-add-label { color: #c5c0b8; font-size: clamp(12px, 1.6vw, 18px); }
 .preparation-start { min-width: clamp(85px, 15vw, 190px); height: 100%; margin-left: auto; font-size: clamp(18px, 2.5vw, 27px); }
@@ -114,11 +125,12 @@
     .lobby-layout { grid-template-columns: minmax(90px, 29%) minmax(0, 1fr); gap: 14px; }
     .lobby-menu { padding: 7px 9px; font-size: 16px; min-height: 44px; }
     .lobby-weapons { gap: 6px; }
+    .lobby-map-tool-button { min-width: 112px; font-size: 14px; padding: 7px 9px; }
     .lobby-weapon-card { height: 33vh; min-height: 160px; }
     .lobby-weapon-main { height: 39vh; min-height: 190px; }
     .lobby-weapon-card span { font-size: 13px; margin-top: 14px; }
     .preparation-lobby .preparation-header { left: 3%; right: 3%; gap: 6px; }
-    .preparation-health { min-width: 95px; padding: 6px; }
+    .preparation-health { min-width: 0; padding: 2px; }
     .preparation-add-label { font-size: 11px; }
     .preparation-start { min-width: 65px; }
 }

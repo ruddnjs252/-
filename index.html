@@ -4,10 +4,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>UTU v0.2.4.1222.3</title>
+    <title>UTU v0.2.4.1224.1</title>
 
     <link rel="stylesheet" href="css/style.css?v=0.2.4.1221.4">
-    <link rel="stylesheet" href="css/lobby.css?v=0.2.4.1221.3">
+    <link rel="stylesheet" href="css/lobby.css?v=0.2.4.1223.2">
+    <link rel="stylesheet" href="css/map-editor.css?v=0.2.4.1224.1">
     <link rel="stylesheet" href="css/practice.css?v=0.2.4.1110.1">
 </head>
 
@@ -118,7 +119,7 @@
         <!-- [MOD-006: 통합 UI (가방, 인챈트/소모품, 창고)] -->
         <div id="inventoryUI" class="ui-layer">
             <header class="preparation-header">
-                <div class="preparation-health" aria-label="체력바"><span>체력바</span><div class="preparation-health-track"></div></div>
+                <div class="preparation-health"><canvas id="preparationHealthCanvas" role="img" aria-label="현재 체력과 방어막"></canvas></div>
                 <button type="button" class="preparation-add" disabled aria-label="플레이어 추가">+</button>
                 <span class="preparation-add-label">플레이어 추가</span>
                 <button type="button" class="preparation-start" onclick="enterDungeonFromPreparation()">플레이</button>
@@ -292,22 +293,24 @@
 
     <!-- 2. 코어 및 게임 시스템 모듈 -->
     <script src="js/core.js?v=0.2.4.1222.1"></script>
-    <script src="js/health.js?v=0.2.4.1222.3"></script>
-    <script src="js/player-motion.js?v=0.2.4.1221.3"></script>
+    <script src="js/health.js?v=0.2.4.1223.1"></script>
+    <script src="js/player-motion.js?v=0.2.4.1223.1"></script>
     <script src="js/goblin-visual.js?v=0.2.4.1201.1"></script>
     <script src="js/world.js?v=0.2.7.1108.6"></script>
     <script src="js/combat.js?v=0.2.4.1222.1"></script>
     <script src="js/entities.js?v=0.2.4.1222.3"></script>
-    <script src="js/progression.js?v=0.2.4.1222.1"></script>
-    <script src="js/inventory.js?v=0.2.4.1222.1"></script>
+    <script src="js/progression.js?v=0.2.4.1222.4"></script>
+    <script src="js/inventory.js?v=0.2.4.1222.4"></script>
     <script src="js/consumables.js?v=0.2.4.1221.4"></script>
     <script src="js/intro-music.js?v=0.2.7.1108.6"></script>
-    <script src="js/ui.js?v=0.2.4.1222.3"></script>
-    <script src="js/practice.js?v=0.2.4.1222.3"></script>
-    <script src="js/input.js?v=0.2.4.1221.3"></script>
+    <script src="js/ui.js?v=0.2.4.1224.1"></script>
+    <script src="js/map-editor-model.js?v=0.2.4.1224.1"></script>
+    <script src="js/map-editor.js?v=0.2.4.1224.1"></script>
+    <script src="js/practice.js?v=0.2.4.1223.1"></script>
+    <script src="js/input.js?v=0.2.4.1223.2"></script>
 
     <!-- 3. 메인 게임 루프 및 킥오프 모듈 -->
-    <script src="js/main.js?v=0.2.4.1222.1"></script>
+    <script src="js/main.js?v=0.2.4.1223.2"></script>
 
 </body>
 

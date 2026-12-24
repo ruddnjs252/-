@@ -1410,6 +1410,7 @@ function showTooltip(e, itemObj) {
           renderEquipSlotsUI();
           renderBagSlotsUI();
           if (typeof renderConsumableUI === "function") renderConsumableUI();
+          if (typeof renderPreparationHealth === "function") renderPreparationHealth();
 
           // 1. 기본 소지품 (8x3)
           const mainItems = myInventoryItems.filter(i => (i.container || 'main') === 'main');

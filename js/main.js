@@ -129,10 +129,10 @@
             playerMotionTime = now;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            if (player.jump && (gameState === "dead" || gameState === "knockback" || player.currentHp <= 0)) resetPlayerJump();
+            if (player.jump && (gameState === "dead" || gameState === "knockback" || player.currentHp + (player.bonusHp || 0) <= 0)) resetPlayerJump();
 
             // 타이틀, 로그인, 로비 화면일 때는 무거운 월드 렌더링을 건너뜀
-            if (storageOpenedFromLobby || gameState === "title" || gameState === "login" || gameState === "intro" || gameState === "lobby" || gameState === "charCreation" || gameState === "npcMenu") {
+            if (storageOpenedFromLobby || gameState === "title" || gameState === "login" || gameState === "intro" || gameState === "lobby" || gameState === "mapEditor" || gameState === "charCreation" || gameState === "npcMenu") {
                 requestAnimationFrame(gameLoop); return; 
             }
 

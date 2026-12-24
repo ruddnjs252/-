@@ -10,7 +10,7 @@
 
             if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return; 
 
-            const introStates = ["title", "login", "intro", "lobby", "npcMenu"];
+            const introStates = ["title", "login", "intro", "lobby", "mapEditor", "npcMenu"];
             if (introStates.includes(gameState)) return; 
 
             if (e.code === "Space" && gameState === "playing") {
@@ -414,7 +414,12 @@
 
 // [ESC 및 뒤로가기 중앙 관제탑]
 function handleEscAction() {
-            if (typeof isMenuOpen !== 'undefined' && isMenuOpen) {
+            if (gameState === "mapEditor") {
+                closeMapTool();
+            } else if (gameState === "lobby" && document.getElementById("lobbyDeveloperButton")?.getAttribute("aria-expanded") === "true") {
+                setDeveloperMenuOpen(false);
+                document.getElementById("lobbyDeveloperButton").focus();
+            } else if (typeof isMenuOpen !== 'undefined' && isMenuOpen) {
                 toggleSystemMenu(); // 메뉴가 열려있으면 닫기
             } else if (gameState === "inventory" || gameState === "storage") {
                 if (typeof closeUI === "function") closeUI(); // 가방/창고가 열려있으면 닫기

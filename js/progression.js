@@ -295,6 +295,7 @@ function updatePlayerTotalStats() {
     player.currentMana = Math.min(player.currentMana, player.maxMana);
 
     drawRadarChart("infoRadarCanvas");
+    if (typeof renderPreparationHealth === "function") renderPreparationHealth();
 }
 
 

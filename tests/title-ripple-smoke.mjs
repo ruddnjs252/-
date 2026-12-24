@@ -4,12 +4,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { checkLobby } from './lobby-checks.mjs';
 import { checkTitleTransition } from './title-transition-checks.mjs';
 import { checkPlayerMotion } from './player-motion-checks.mjs';
 import { checkPracticeRoom } from './practice-checks.mjs';
+import { checkMapTool } from './map-tool-checks.mjs';
+import { checkMapEditor } from './map-editor-checks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'utu-title-check-'));
@@ -23,6 +25,10 @@ const titleOnly = process.argv.includes('--title-transition');
 const playerOnly = process.argv.includes('--player-motion');
 const practiceOnly = process.argv.includes('--practice');
 const healthOnly = process.argv.includes('--health');
+const shieldOnly = process.argv.includes('--shield');
+const mapToolOnly = process.argv.includes('--map-tool');
+const editorFileOnly = process.argv.includes('--editor-file');
+const editorOnly = process.argv.includes('--editor') || editorFileOnly;
 const goblinOnly = process.argv.includes('--goblin');
 const cameraOnly = process.argv.includes('--practice-camera');
 const charactersOnly = process.argv.includes('--practice-characters');
@@ -64,7 +70,7 @@ const server = http.createServer((request, response) => {
     fs.createReadStream(target).pipe(response);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const url = `http://127.0.0.1:${server.address().port}/index.html`;
+const url = editorFileOnly ? pathToFileURL(path.join(root, 'index.html')).href : `http://127.0.0.1:${server.address().port}/index.html`;
 let browser;
 let socket;
 const pending = new Map();
@@ -150,12 +156,12 @@ try {
             if ((location.search.includes('fallback') || ${musicIntegration} || ${lobbyOnly}) && /^webgl/.test(type)) return null;
             return originalContext.call(this, type, ...args);
         };
-        if (${playerOnly} || ${practiceOnly} || ${healthOnly}) {
+        if (${playerOnly} || ${practiceOnly} || ${healthOnly} || ${shieldOnly} || ${mapToolOnly} || ${editorOnly}) {
             // 검사용 가상 시계로 프레임을 직접 진행해 공중 자세를 정확하게 확인합니다.
             window.__motionOriginalRAF = window.requestAnimationFrame.bind(window);
             window.requestAnimationFrame = () => 0;
         }
-        if (${lobbyOnly} || ${titleOnly} || ${playerOnly} || ${practiceOnly} || ${healthOnly}) {
+        if (${lobbyOnly} || ${titleOnly} || ${playerOnly} || ${practiceOnly} || ${healthOnly} || ${shieldOnly} || ${mapToolOnly} || ${editorOnly}) {
             const originalPlay = HTMLMediaElement.prototype.play;
             HTMLMediaElement.prototype.play = function() {
                 if (this instanceof HTMLAudioElement) return Promise.reject(new DOMException('검사 중 음악 출력 생략', 'NotAllowedError'));
@@ -166,8 +172,113 @@ try {
     console.log('실제 타이틀 페이지 로딩');
     await navigate(url);
     await until(`typeof introMusic !== 'undefined' && document.getElementById('titleBackgroundVideo').readyState >= 2`);
-    if (healthOnly) {
+    if (editorOnly) {
+        const capture = process.argv.includes('--screenshot') ? async name => {
+            await delay(600);const result=await send('Page.captureScreenshot',{format:'png'});
+            const target=path.join(temporary,name+'.png');fs.writeFileSync(target,Buffer.from(result.data,'base64'));console.log(`화면: ${target}`);
+        } : null;
+        const result=await checkMapEditor({send,evaluate,until,downloadDir:temporary,capture});
+        assert.deepEqual(exceptions,[],'브라우저에서 처리되지 않은 오류가 발생했습니다.');
+        console.log(JSON.stringify(result));
+    } else if (mapToolOnly) {
+        const capture = process.argv.includes('--screenshot') ? async name => {
+            await delay(600);
+            const result=await send('Page.captureScreenshot',{format:'png'});
+            const target=path.join(temporary,name+'.png');
+            fs.writeFileSync(target,Buffer.from(result.data,'base64'));
+            console.log(`화면: ${target}`);
+        } : null;
+        const result=await checkMapTool({send,evaluate,until,capture});
+        assert.deepEqual(exceptions,[],'브라우저에서 처리되지 않은 오류가 발생했습니다.');
+        console.log(JSON.stringify(result));
+    } else if (shieldOnly) {
         await until('playerSprites.loaded');
+        await evaluate(`gameState='lobby';enterPracticeRoom();
+            player.currentHp=10;player.bonusHp=2;
+            player.equipment.chest={id:'shield-test',baseId:'armor_iron',sockets:[null,null]};
+            updatePlayerTotalStats();practiceState.ai=true;
+            const enemy=getCombatEnemies()[0];enemy.x=player.x;enemy.y=player.y;enemy.attackWait=0;
+            window.__shieldSnapshot=()=>{
+                const canvas=document.createElement('canvas');canvas.width=250;canvas.height=120;
+                const context=canvas.getContext('2d'),originalPath=heartPath,originalStroke=context.stroke;
+                const covers=[];let cracks=0;
+                try {
+                    heartPath=function(c,x,y,size){if(size===24)covers.push(x);return originalPath(c,x,y,size)};
+                    context.stroke=function(...args){if(this.strokeStyle==='#222222'&&this.lineWidth===1.5)cracks++;return originalStroke.apply(this,args)};
+                    drawHealthHud(context,0,0);
+                } finally {heartPath=originalPath;context.stroke=originalStroke}
+                return {red:player.currentHp,yellow:player.bonusHp,shields:getArmorShields(player.equipment.chest).map(s=>s.remaining),covers,cracks};
+            };
+            window.__oneGoblinHit=()=>{const m=getCombatEnemies()[0];m.x=player.x;m.y=player.y;m.attackWait=0;updatePracticeRoom(1);return __shieldSnapshot()};`);
+        const initial=await evaluate('__shieldSnapshot()');
+        assert.deepEqual(initial,{red:10,yellow:2,shields:[1,1,1],covers:[8,31,54],cracks:0});
+        const captureShield = async name => {
+            if (!process.argv.includes('--screenshot')) return;
+            await evaluate('gameLoop(performance.now())');
+            const result=await send('Page.captureScreenshot',{format:'png'});
+            const target=path.join(temporary,name+'.png');
+            fs.writeFileSync(target,Buffer.from(result.data,'base64'));
+            console.log(`방어막 화면: ${target}`);
+        };
+        const hits=[];
+        for (let i=0;i<15;i++) {
+            hits.push(await evaluate('__oneGoblinHit()'));
+            if (i===4) await captureShield('shield-broken');
+        }
+        console.log('고블린 피격별 상태:',JSON.stringify(hits));
+        for (let i=0;i<4;i++) assert.deepEqual(hits[i],{red:9-i,yellow:2,shields:[1,1,1],covers:[8,31,54],cracks:0},'방어막 없는 하트부터 반 칸씩 소모');
+        assert.deepEqual(hits[4],{red:6,yellow:2,shields:[1,1,0],covers:[8,31],cracks:0},'첫 방어막 파괴');
+        assert.deepEqual(hits[5],{red:5,yellow:2,shields:[1,1,0],covers:[8,31],cracks:0},'깨진 방어막 아래 하트가 다음 피해를 받음');
+        assert.deepEqual(hits[6],{red:4,yellow:2,shields:[1,1,0],covers:[8,31],cracks:0});
+        assert.deepEqual(hits[7],{red:4,yellow:2,shields:[1,0,0],covers:[8],cracks:0});
+        assert.deepEqual(hits[8],{red:3,yellow:2,shields:[1,0,0],covers:[8],cracks:0});
+        assert.deepEqual(hits[9],{red:2,yellow:2,shields:[1,0,0],covers:[8],cracks:0});
+        assert.deepEqual(hits[10],{red:2,yellow:2,shields:[0,0,0],covers:[],cracks:0});
+        assert.deepEqual(hits[11],{red:2,yellow:1,shields:[0,0,0],covers:[],cracks:0});
+        assert.deepEqual(hits[12],{red:2,yellow:0,shields:[0,0,0],covers:[],cracks:0});
+        assert.deepEqual(hits[13],{red:1,yellow:0,shields:[0,0,0],covers:[],cracks:0});
+        assert.deepEqual(hits[14],{red:0,yellow:0,shields:[0,0,0],covers:[],cracks:0});
+        await evaluate(`player.currentHp=6;player.bonusHp=2;player.heartLayout=null;player.equipment.chest={id:'shield-test-3',baseId:'armor_iron',sockets:[{baseId:'scroll_protection',level:3},null]};updatePlayerTotalStats()`);
+        const cracked=await evaluate('__oneGoblinHit()');
+        await captureShield('shield-cracked');
+        assert.deepEqual(cracked,{red:6,yellow:2,shields:[3,3,2],covers:[8,31,54],cracks:1});
+        const stillCracked=await evaluate('__oneGoblinHit()');
+        assert.deepEqual(stillCracked,{red:6,yellow:2,shields:[3,3,1],covers:[8,31,54],cracks:1});
+        const broken=await evaluate('__oneGoblinHit()');
+        assert.deepEqual(broken,{red:6,yellow:2,shields:[3,3,0],covers:[8,31],cracks:0});
+        assert.deepEqual(exceptions,[]);
+        console.log('연습장 한 대씩 피격: 방어막 없는 하트 우선, 방어막 파괴와 금 표시 통과');
+    } else if (healthOnly) {
+        await until('playerSprites.loaded');
+        await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+        await evaluate(`resizeCanvas();gameState='lobby';titleScreen.style.display='none';loginScreen.style.display='none';animScreen.style.display='none';lobbyScreen.classList.remove('hidden-screen');openPreparationLobby()`);
+        const previewBefore = await evaluate(`(()=>{const c=document.getElementById('preparationHealthCanvas');return {label:c.getAttribute('aria-label'),image:c.toDataURL(),old:!!document.querySelector('.preparation-health-track')};})()`);
+        assert.equal(previewBefore.old,false,'기존 체력 막대 제거');
+        assert.ok(previewBefore.label.includes('방어막 0/0개'));
+        const armorDrag = await evaluate(`(()=>{const a=document.getElementById('item_armor_1').getBoundingClientRect(),b=document.querySelector('.slot-chest').getBoundingClientRect();return {from:{x:a.left+a.width*.4,y:a.top+a.height*.4},to:{x:b.left+b.width/2,y:b.top+b.height/2}};})()`);
+        await send('Input.dispatchMouseEvent',{type:'mousePressed',...armorDrag.from,button:'left',clickCount:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:armorDrag.from.x+12,y:armorDrag.from.y+12,button:'left',buttons:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',...armorDrag.to,button:'left',buttons:1});
+        await send('Input.dispatchMouseEvent',{type:'mouseReleased',...armorDrag.to,button:'left',clickCount:1});
+        const previewEquipped = await evaluate(`(()=>{const c=document.getElementById('preparationHealthCanvas');return {item:player.equipment.chest?.baseId,label:c.getAttribute('aria-label'),image:c.toDataURL()};})()`);
+        assert.equal(previewEquipped.item,'armor_iron');
+        assert.ok(previewEquipped.label.includes('방어막 3/3개'));
+        assert.notEqual(previewEquipped.image,previewBefore.image,'갑옷 장착 시 실제 하트 그림 갱신');
+        if (process.argv.includes('--screenshot')) {
+            const screenshot=await send('Page.captureScreenshot',{format:'png'});
+            const screenshotPath=path.join(temporary,'preparation-health.png');
+            fs.writeFileSync(screenshotPath,Buffer.from(screenshot.data,'base64'));
+            console.log(`준비 화면: ${screenshotPath}`);
+        }
+        const enchantedPreview=await evaluate(`(()=>{const a=player.equipment.chest;a.sockets=[{baseId:'scroll_protection',level:2},null];updatePlayerTotalStats();return document.getElementById('preparationHealthCanvas').toDataURL();})()`);
+        assert.notEqual(enchantedPreview,previewEquipped.image,'보호 인챈트의 방어막 색상 갱신');
+        assert.ok((await evaluate(`(()=>{player.equipment.chest.shields[2].remaining=0;renderGridInventory();return document.getElementById('preparationHealthCanvas').getAttribute('aria-label');})()`)).includes('방어막 2/3개'));
+        await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+        assert.equal(await evaluate(`(()=>{const h=document.querySelector('.preparation-header').getBoundingClientRect(),c=document.getElementById('preparationHealthCanvas').getBoundingClientRect(),p=document.querySelector('.preparation-start').getBoundingClientRect();return c.left>=h.left&&c.right<=p.left&&p.right<=innerWidth;})()`),true,'작은 화면에서 하트와 플레이 버튼이 겹치지 않음');
+        await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+        await evaluate(`(()=>{const a=player.equipment.chest;delete a.shields;a.sockets=[null,null];player.equipment.chest=null;personalStorage.push(a);updatePlayerTotalStats();renderGridInventory();})()`);
+        assert.ok((await evaluate(`document.getElementById('preparationHealthCanvas').getAttribute('aria-label')`)).includes('방어막 0/0개'));
+        await evaluate('closeUI()');
         assert.equal(await evaluate(`(()=>{spawnDungeonGoblins();return MAP_DATA.dungeon.goblins.every(g=>g.damage===1);})()`),true,'던전 고블린 공격력은 하트 반 칸');
         await evaluate(`gameState='lobby';enterPracticeRoom()`);
         assert.deepEqual(await evaluate(`({player:player.maxHp,monster:getCombatEnemies()[0].maxHp,attack:getPlayerAttack()})`), {player:10,monster:6,attack:.5});
@@ -192,7 +303,7 @@ try {
         assert.deepEqual(consumed,{first:{red:10,yellow:0,count:1},red:10,yellow:2,remaining:false});
         const enchant = await evaluate(`(()=>{
             const i=personalStorage.findIndex(item=>item.baseId==='armor_iron');const a=personalStorage.splice(i,1)[0];
-            a.sockets=[null,null];player.equipment.chest=a;gameState='storage';currentRightView='enchant';updatePlayerTotalStats();
+            a.sockets=[null,null];player.equipment.chest=a;player.currentHp=6;player.heartLayout=null;gameState='storage';currentRightView='enchant';updatePlayerTotalStats();
             selectEquipSlotForEnchant('갑옷','chest');stageEnchant('chest',0,'scroll_protection_1');confirmPendingEnchant();
             myInventoryItems.push({id:'test-protection',baseId:'scroll_protection',container:'main',gridX:1,gridY:0,rot:0});
             stageUpgradeEnchant('chest',0,'test-protection');confirmPendingEnchant();
@@ -203,11 +314,11 @@ try {
         const armor = await evaluate(`(()=>{
             const a=player.equipment.chest;
             const initial=getArmorShields(a).map(s=>s.remaining);applyPlayerDamage(2);const cracked=getArmorShields(a)[2].remaining;
-            applyPlayerDamage(2);const broken=getArmorShields(a)[2].remaining;applyPlayerDamage(2);
+            applyPlayerDamage(2);const broken=getArmorShields(a)[2].remaining;applyPlayerDamage(2);applyPlayerDamage(2);
             player.equipment.chest=null;player.equipment.chest=a;
             return {initial,cracked,broken,remaining:getArmorShields(a).map(s=>s.remaining),red:player.currentHp,yellow:player.bonusHp};
         })()`);
-        assert.deepEqual(armor,{initial:[2,2,2],cracked:1,broken:0,remaining:[2,1,0],red:10,yellow:2});
+        assert.deepEqual(armor,{initial:[2,2,2],cracked:1,broken:0,remaining:[2,1,0],red:4,yellow:2});
         await evaluate(`gameLoop(performance.now())`);
         if (process.argv.includes('--screenshot')) {
             const screenshot = await send('Page.captureScreenshot', {format:'png'});

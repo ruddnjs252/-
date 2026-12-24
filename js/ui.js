@@ -47,7 +47,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.4.1222.3</div>
+            <div class="title-version">v0.2.4.1224.1</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -90,7 +90,7 @@ document.body.appendChild(animScreen);
 const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div class="lobby-version">v0.2.4.1222.3</div>
+            <div class="lobby-version">v0.2.4.1224.1</div>
             <div class="lobby-shell">
                 <header class="lobby-heading">
                     <h2>로비</h2>
@@ -98,11 +98,14 @@ lobbyScreen.innerHTML = `
                 </header>
                 <div class="lobby-layout">
                     <nav class="lobby-navigation" aria-label="로비 메뉴">
-                        <button type="button" id="lobbyOnlineButton" class="lobby-menu lobby-play" onclick="openPreparationLobby()">플레이</button>
-                        <button type="button" id="lobbyStorageButton" class="lobby-menu" onclick="openStorage()">창고</button>
-                        <button type="button" id="lobbyPracticeButton" class="lobby-menu" onclick="enterPracticeRoom()">연습장</button>
+                        <button type="button" id="lobbyOnlineButton" class="lobby-menu lobby-play" onclick="setDeveloperMenuOpen(false);openPreparationLobby()">플레이</button>
+                        <button type="button" id="lobbyStorageButton" class="lobby-menu" onclick="setDeveloperMenuOpen(false);openStorage()">창고</button>
+                        <button type="button" id="lobbyPracticeButton" class="lobby-menu" onclick="setDeveloperMenuOpen(false);enterPracticeRoom()">연습장</button>
                         <button type="button" class="lobby-menu" disabled>설정</button>
-                        <button type="button" class="lobby-menu" disabled>개발자</button>
+                        <div class="lobby-developer-row">
+                            <button type="button" id="lobbyDeveloperButton" class="lobby-menu" aria-expanded="false" aria-controls="lobbyMapToolButton" onclick="toggleDeveloperMenu()">개발자</button>
+                            <button type="button" id="lobbyMapToolButton" class="lobby-menu lobby-map-tool-button" onclick="openMapTool()" hidden>맵제작툴</button>
+                        </div>
                     </nav>
                     <section class="lobby-weapons" aria-label="무기 표시">
                         <div class="lobby-weapon-card lobby-weapon-side"><span>무기 3</span></div>
@@ -113,6 +116,64 @@ lobbyScreen.innerHTML = `
             </div>
         `;
 document.body.appendChild(lobbyScreen);
+
+// 맵 제작 화면의 상세 UI는 아직 정해지지 않아 빈 작업 영역만 둡니다.
+const mapToolScreen = document.createElement("div");
+mapToolScreen.className = "intro-screen map-tool-screen hidden-screen";
+mapToolScreen.setAttribute("aria-label", "맵제작툴");
+mapToolScreen.setAttribute("aria-hidden", "true");
+mapToolScreen.inert = true;
+mapToolScreen.innerHTML = `
+    <div class="map-tool-shell">
+        <header class="map-tool-heading"><h2>맵제작툴</h2><button type="button" id="mapToolBackButton" class="lobby-menu" onclick="closeMapTool()">돌아가기</button></header>
+        <main class="map-tool-workspace" aria-label="맵 제작 작업 영역"></main>
+    </div>
+`;
+document.body.appendChild(mapToolScreen);
+
+// 임시 동작: 개발자 재선택이나 다른 메뉴 선택 시 하위 메뉴를 닫습니다.
+function setDeveloperMenuOpen(open) {
+    const button = document.getElementById("lobbyDeveloperButton");
+    const mapButton = document.getElementById("lobbyMapToolButton");
+    button.setAttribute("aria-expanded", String(open));
+    mapButton.hidden = !open;
+    lobbyScreen.querySelector(".lobby-weapons").classList.toggle("developer-open", open);
+}
+
+function toggleDeveloperMenu() {
+    if (gameState !== "lobby") return;
+    setDeveloperMenuOpen(document.getElementById("lobbyDeveloperButton").getAttribute("aria-expanded") !== "true");
+}
+
+function openMapTool() {
+    if (gameState !== "lobby" || document.getElementById("lobbyMapToolButton").hidden) return;
+    setDeveloperMenuOpen(false);
+    keys = {};
+    gameState = "mapEditor";
+    lobbyScreen.classList.add("hidden-screen");
+    lobbyScreen.inert = true;
+    mapToolScreen.inert = false;
+    mapToolScreen.setAttribute("aria-hidden", "false");
+    mapToolScreen.classList.remove("hidden-screen");
+    introMusicButton.style.display = "none";
+    if (window.UTUMapEditor) window.UTUMapEditor.open();
+    document.getElementById("mapToolBackButton").focus();
+}
+
+function closeMapTool() {
+    if (gameState !== "mapEditor") return;
+    if (window.UTUMapEditor && !window.UTUMapEditor.requestLeave()) return;
+    keys = {};
+    gameState = "lobby";
+    mapToolScreen.classList.add("hidden-screen");
+    lobbyScreen.classList.remove("hidden-screen");
+    lobbyScreen.inert = false;
+    setDeveloperMenuOpen(false);
+    document.getElementById("lobbyDeveloperButton").focus();
+    mapToolScreen.inert = true;
+    mapToolScreen.setAttribute("aria-hidden", "true");
+    introMusicButton.style.display = "";
+}
 
 // 음악 버튼은 타이틀 바깥에 두어 음악만 켜도 로그인으로 넘어가지 않게 합니다.
 const introMusicButton = document.createElement("button");
@@ -251,6 +312,7 @@ function openPreparationLobby() {
     lobbyScreen.classList.add("hidden-screen");
     autoScaleInventory();
     drawRadarChart("infoRadarCanvas");
+    renderPreparationHealth();
 }
 
 function enterDungeonFromPreparation() {
