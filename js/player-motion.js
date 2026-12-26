@@ -83,7 +83,8 @@ function advancePlayerJump(milliseconds) {
         for (let step = 0; step < steps; step++) {
             const nextX = x + jump.x * distance / steps;
             const nextY = y + jump.y * distance / steps;
-            if (nextX < radius || nextY < radius || nextX > WORLD_WIDTH - radius || nextY > WORLD_HEIGHT - radius ||
+            const bounds = typeof getActiveWorldBounds === "function" ? getActiveWorldBounds() : { width: WORLD_WIDTH, height: WORLD_HEIGHT };
+            if (nextX < radius || nextY < radius || nextX > bounds.width - radius || nextY > bounds.height - radius ||
                 checkObstacleCollision(nextX - radius, nextY - radius, player.width, player.height)) {
                 jump.blocked = true;
                 break;

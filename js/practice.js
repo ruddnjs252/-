@@ -84,6 +84,7 @@ function drawLootChest(context, chest) {
 }
 
 function getCombatEnemies() {
+    if (typeof isMapTestPlay === "function" && isMapTestPlay()) return mapTestState.goblins;
     if (isPracticeRoom()) return MAP_DATA.practice.goblins;
     if (currentMap !== "dungeon") return [];
     return Array.isArray(MAP_DATA.dungeon.goblins) ? MAP_DATA.dungeon.goblins : [MAP_DATA.dungeon.goblin].filter(Boolean);

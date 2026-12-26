@@ -8,7 +8,9 @@ function checkObstacleCollision(x, y, w, h) {
     const boxW = (typeof w !== "undefined") ? w : (typeof player !== "undefined" ? player.width : 30);
     const boxH = (typeof h !== "undefined") ? h : (typeof player !== "undefined" ? player.height : 30);
 
-    if (currentMap === "practice" && typeof MAP_DATA !== "undefined") {
+    if (typeof isMapTestPlay === "function" && isMapTestPlay()) {
+        return mapTestCollision(x, y, boxW, boxH);
+    } else if (currentMap === "practice" && typeof MAP_DATA !== "undefined") {
         const room = MAP_DATA.practice.bounds, wall = MAP_DATA.practice.barrier;
         if (x < room.x + 16 || y < room.y + 16 || x + boxW > room.x + room.w - 16 || y + boxH > room.y + room.h - 16) return true;
         return checkRectCollision(x, y, boxW, boxH, wall.x, wall.y, wall.w, wall.h);

@@ -135,6 +135,8 @@
             if (storageOpenedFromLobby || gameState === "title" || gameState === "login" || gameState === "intro" || gameState === "lobby" || gameState === "mapEditor" || gameState === "charCreation" || gameState === "npcMenu") {
                 requestAnimationFrame(gameLoop); return; 
             }
+            const activeBounds = typeof getActiveWorldBounds === "function" ? getActiveWorldBounds() : { width: WORLD_WIDTH, height: WORLD_HEIGHT };
+            if (typeof isMapTestPlay === "function" && isMapTestPlay()) updateMapTestPlay();
 
             if (isPracticeRoom()) {
                 updatePracticeCamera();
@@ -225,8 +227,8 @@
                     nextX += moveInput.x * currentSpeed;
                     nextY += moveInput.y * currentSpeed;
 
-                    nextX = Math.max(playerRadius, Math.min(nextX, WORLD_WIDTH - playerRadius));
-                    nextY = Math.max(playerRadius, Math.min(nextY, WORLD_HEIGHT - playerRadius));
+                    nextX = Math.max(playerRadius, Math.min(nextX, activeBounds.width - playerRadius));
+                    nextY = Math.max(playerRadius, Math.min(nextY, activeBounds.height - playerRadius));
 
                     if (checkObstacleCollision(nextX - playerRadius, nextY - playerRadius)) {
                         nextX = player.x; nextY = player.y;
@@ -262,7 +264,7 @@
                 if (isPracticeRoom()) updatePracticeRoom(motionDelta);
 
                 // [MOD-012: 용병 돌프하 추종 및 전투 AI 업데이트]
-                if (typeof updateDolphaAI === "function") {
+                if (typeof updateDolphaAI === "function" && !(typeof isMapTestPlay === "function" && isMapTestPlay())) {
                     updateDolphaAI();
                 }
 
@@ -322,8 +324,8 @@
                                     baseId: "arrow",
                                     count: 1,
                                     rot: 0,
-                                    x: Math.max(20, Math.min(WORLD_WIDTH - 20, p.x)),
-                                    y: Math.max(20, Math.min(WORLD_HEIGHT - 20, p.y))
+                                    x: Math.max(20, Math.min(activeBounds.width - 20, p.x)),
+                                    y: Math.max(20, Math.min(activeBounds.height - 20, p.y))
                                 });
                             }
                             projectiles.splice(i, 1);
@@ -352,15 +354,15 @@
                         }
 
                         // 최대 사거리 도달 또는 맵 경계 이탈 시 소멸 (사거리가 다한 화살은 땅에 박힘)
-                        if (p.traveled >= p.maxDist || p.x < 0 || p.x > WORLD_WIDTH || p.y < 0 || p.y > WORLD_HEIGHT) {
-                            if (p.isPickable && !isPracticeRoom() && typeof fieldItems !== "undefined" && p.x >= 0 && p.x <= WORLD_WIDTH && p.y >= 0 && p.y <= WORLD_HEIGHT) {
+                        if (p.traveled >= p.maxDist || p.x < 0 || p.x > activeBounds.width || p.y < 0 || p.y > activeBounds.height) {
+                            if (p.isPickable && !isPracticeRoom() && typeof fieldItems !== "undefined" && p.x >= 0 && p.x <= activeBounds.width && p.y >= 0 && p.y <= activeBounds.height) {
                                 fieldItems.push({
                                     id: "arrow_drop_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
                                     baseId: "arrow",
                                     count: 1,
                                     rot: 0,
-                                    x: Math.max(20, Math.min(WORLD_WIDTH - 20, p.x)),
-                                    y: Math.max(20, Math.min(WORLD_HEIGHT - 20, p.y))
+                                    x: Math.max(20, Math.min(activeBounds.width - 20, p.x)),
+                                    y: Math.max(20, Math.min(activeBounds.height - 20, p.y))
                                 });
                             }
                             projectiles.splice(i, 1);
@@ -372,8 +374,8 @@
                 player.x += player.knockbackDirX * 25;
                 player.y += player.knockbackDirY * 5;
                 
-                if (player.x <= playerRadius || player.x >= WORLD_WIDTH - playerRadius || player.y <= playerRadius) {
-                    player.x = Math.max(playerRadius, Math.min(player.x, WORLD_WIDTH - playerRadius));
+                if (player.x <= playerRadius || player.x >= activeBounds.width - playerRadius || player.y <= playerRadius) {
+                    player.x = Math.max(playerRadius, Math.min(player.x, activeBounds.width - playerRadius));
                     gameState = "dead";
                     document.getElementById("deathUI").style.display = "flex";
                 }
@@ -389,8 +391,9 @@
             if (!isPracticeRoom()) {
                 camera.x = player.x - viewW / 2;
                 camera.y = player.y - viewH / 2;
-                camera.x = Math.max(0, Math.min(camera.x, WORLD_WIDTH - viewW));
-                camera.y = Math.max(0, Math.min(camera.y, WORLD_HEIGHT - viewH));
+                const smallTestMap = typeof isMapTestPlay === "function" && isMapTestPlay();
+                camera.x = smallTestMap && activeBounds.width < viewW ? (activeBounds.width - viewW) / 2 : Math.max(0, Math.min(camera.x, activeBounds.width - viewW));
+                camera.y = smallTestMap && activeBounds.height < viewH ? (activeBounds.height - viewH) / 2 : Math.max(0, Math.min(camera.y, activeBounds.height - viewH));
             }
 
             // === [월드 렌더링 시작 (카메라 줌인 스케일 적용)] ===
@@ -401,15 +404,17 @@
             // 타일 격자
             ctx.strokeStyle = "#3a3a3a";
             ctx.lineWidth = 1;
-            for(let i = 0; i <= WORLD_WIDTH; i += 100) {
-                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, WORLD_HEIGHT); ctx.stroke();
+            for(let i = 0; i <= activeBounds.width; i += 100) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, activeBounds.height); ctx.stroke();
             }
-            for(let i = 0; i <= WORLD_HEIGHT; i += 100) {
-                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(WORLD_WIDTH, i); ctx.stroke();
+            for(let i = 0; i <= activeBounds.height; i += 100) {
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(activeBounds.width, i); ctx.stroke();
             }
 
             // 길드 오브젝트
-            if (isPracticeRoom()) {
+            if (typeof isMapTestPlay === "function" && isMapTestPlay()) {
+                drawMapTestWorld(ctx);
+            } else if (isPracticeRoom()) {
                 drawPracticeWorld(ctx);
             } else if (currentMap === "guild" && typeof MAP_DATA !== "undefined") {
                 const por = MAP_DATA.guild.portal;
@@ -455,7 +460,7 @@
                 }
 
             }
-            if (currentMap === "dungeon" || isPracticeRoom()) {
+            if (currentMap === "dungeon" || isPracticeRoom() || (typeof isMapTestPlay === "function" && isMapTestPlay())) {
                 // 던전과 연습장이 같은 몬스터 표시·피격 처리를 사용합니다.
                 const gobList = getCombatEnemies();
                 gobList.forEach(gob => {

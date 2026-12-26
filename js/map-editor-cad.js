@@ -12,7 +12,7 @@
         <button id="cadUndo" class="cad-btn" type="button">되돌리기</button><button id="cadRedo" class="cad-btn" type="button">다시하기</button>
         <button id="cadRotate" class="cad-btn" type="button">↻ 회전</button><button id="cadFlip" class="cad-btn" type="button">좌우 반전</button>
         <button id="cadValidate" class="cad-btn" type="button">검증</button><button id="cadFit" class="cad-btn" type="button">전체 보기</button>
-        <button id="cadNew" class="cad-btn" type="button">새 블록</button><span class="cad-spacer"></span>
+        <button id="cadNew" class="cad-btn" type="button">새 블록</button><button id="cadTestPlay" class="cad-btn primary" type="button">테스트 플레이</button><span class="cad-spacer"></span>
         <button id="mapToolBackButton" class="cad-btn" type="button" onclick="closeMapTool()">로비로 돌아가기</button>
       </header>
       <main class="cad-workspace" id="cadWorkspace">
@@ -21,7 +21,7 @@
           <details class="cad-blocks"><summary>열린 블록 · 크기</summary><div id="cadBlockList" class="cad-block-list"></div>
             <div class="cad-size"><input id="cadWidth" type="number" min="1" max="64" aria-label="블록 가로"><span>×</span><input id="cadHeight" type="number" min="1" max="64" aria-label="블록 세로"><button id="cadResize" class="cad-btn" type="button">적용</button></div></details>
         </div>
-        <details class="cad-floating cad-help" open><summary>명령어 예시</summary><p>b 벽 · d 출입구 · t 빈 공간<br>m 몹 · c 상자 · s 계단<br>n NPC 스폰 · r 부활 스폰 · del 지우기</p><p>명령 입력 후 Enter · 예: c n<br>휠 확대/축소 · 휠 누름 이동<br>Ctrl+C 영역 선택 · Ctrl+V 붙여넣기<br>Esc 선택 취소 · 칸 클릭으로 배치물 관리</p><p>자동 저장은 이 브라우저와 주소에만 유지됩니다. 브라우저 데이터를 지우면 사라지므로 JSON으로도 저장해 주세요.</p></details>
+        <details class="cad-floating cad-help" open><summary>명령어 예시</summary><p>b 벽 · d 출입구 · t · 타일<br>m 몹 · c 상자 · s 계단<br>n NPC 스폰 · r 부활 스폰 · del 지우기</p><p>명령 입력 후 Enter · 예: c n<br>휠 확대/축소 · 휠 누름 이동<br>Ctrl+C 영역 선택 · Ctrl+V 붙여넣기<br>Esc 선택 취소 · 칸 클릭으로 배치물 관리</p><p>자동 저장은 이 브라우저와 주소에만 유지됩니다. 브라우저 데이터를 지우면 사라지므로 JSON으로도 저장해 주세요.</p></details>
         <div id="cadInspector" class="cad-floating cad-inspector" hidden aria-label="선택한 칸의 배치물"></div>
         <div id="cadValidation" class="cad-floating cad-validation" hidden aria-live="polite"></div>
         <div id="cadCommand" class="cad-floating cad-command" hidden><div id="cadSuggestions" class="cad-suggestions"></div><div class="cad-command-row"><span>›</span><input id="cadCommandInput" class="cad-input" autocomplete="off" spellcheck="false" aria-label="명령어 입력" placeholder="명령어 입력 · Enter 확정"></div></div>
@@ -102,7 +102,7 @@
             ctx.fillStyle="#f8e7a370";const w=state.paste?state.clipboard.width:1,h=state.paste?state.clipboard.height:1;ctx.fillRect(state.hover.x,state.hover.y,w,h);
             ctx.strokeStyle="#fff1b6";ctx.lineWidth=2/v.scale;ctx.strokeRect(state.hover.x,state.hover.y,w,h);
             if(state.paste){for(let y=0;y<state.clipboard.height;y++)for(let x=0;x<state.clipboard.width;x++){ctx.fillStyle=(tileColors[state.clipboard.tiles[y][x]]||tileColors.floor)+"aa";ctx.fillRect(state.hover.x+x,state.hover.y+y,1,1);}for(const o of state.clipboard.objects){ctx.fillStyle=objectColors[o.type]||"#ddd";ctx.fillRect(state.hover.x+o.x+.25,state.hover.y+o.y+.25,.5,.5);}}
-            else {ctx.fillStyle="#fff";ctx.font="bold .42px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(({wall:"벽",entrance:"출",floor:"빈",erase:"×",...glyphs})[state.tool]||"",state.hover.x+.5,state.hover.y+.5);}
+            else {ctx.fillStyle="#fff";ctx.font="bold .42px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(({wall:"벽",entrance:"출",floor:"타",erase:"×",...glyphs})[state.tool]||"",state.hover.x+.5,state.hover.y+.5);}
         }
         ctx.restore();drawMini();
     }
@@ -134,7 +134,7 @@
     function render(){if(!block())return;renderBlocks();renderInspector();draw();}
     function fit(){if(!block())return;const r=canvas.getBoundingClientRect(),b=block(),margin=70;state.view.scale=Math.max(4,Math.min(80,(r.width-margin*2)/b.size.width,(r.height-margin*2)/b.size.height));state.view.x=(r.width-b.size.width*state.view.scale)/2;state.view.y=(r.height-b.size.height*state.view.scale)/2;draw();}
     function cellAt(event,clamp=false){const r=canvas.getBoundingClientRect(),v=state.view,b=block();let x=Math.floor((event.clientX-r.left-v.x)/v.scale),y=Math.floor((event.clientY-r.top-v.y)/v.scale);if(clamp){x=Math.max(0,Math.min(b.size.width-1,x));y=Math.max(0,Math.min(b.size.height-1,y));}return x>=0&&y>=0&&x<b.size.width&&y<b.size.height?{x,y}:null;}
-    const commands={b:["wall","벽"],m:["mobSpawn","몹 스폰"],c:["chest","파밍 상자"],s:["stairs","계단"],d:["entrance","출입구"],n:["npcSpawn","NPC 스폰"],r:["revivalSpawn","부활 스폰"],t:["floor","빈 공간"],del:["erase","지우기"]};
+    const commands={b:["wall","벽"],m:["mobSpawn","몹 스폰"],c:["chest","파밍 상자"],s:["stairs","계단"],d:["entrance","출입구"],n:["npcSpawn","NPC 스폰"],r:["revivalSpawn","부활 스폰"],t:["floor","타일"],del:["erase","지우기"]};
     const prefixFor={wall:"b",mobSpawn:"m",chest:"c",stairs:"s",entrance:"d",npcSpawn:"n",revivalSpawn:"r",floor:"t",erase:"del"};
     const suggestions={c:[["c n","노멀 상자 (임시 예시)"],["c undecided","상자 등급 미정"]],m:[["m goblin","고블린"],["m undecided","몹 종류 미정"]],s:[["s up","위"],["s right","오른쪽"],["s down","아래"],["s left","왼쪽"],["s undecided","방향 미정"]]};
     function commandText(){return el("cadCommandInput").value.trim().toLowerCase().replace(/^\//,"").trim();}
@@ -253,6 +253,7 @@
         if(c && c!==" "){event.preventDefault();event.stopPropagation();openCommand(c);}
     },true);
     el("cadUndo").addEventListener("click",()=>history("undo"));el("cadRedo").addEventListener("click",()=>history("redo"));
+    el("cadTestPlay").addEventListener("click",()=>{const result=window.startMapTestPlay?.(M.copy(block()));if(result && !result.ok)status(result.message,true);});
     el("cadNew").addEventListener("click",newBlock);el("cadFit").addEventListener("click",fit);
     for(const [id,kind,label] of [["cadRotate","rotate","회전"],["cadFlip","flip","좌우 반전"]])el(id).addEventListener("click",()=>{
         const unknown=block().objects.some(o=>o.type==="stairs" && !["up","down","left","right","undecided"].includes(o.direction));
@@ -306,6 +307,8 @@
         open(){if(!state.entries.length){if(restore()){render();fit();el("cadAutoStatus").textContent="이 브라우저에 자동 저장됨";status("자동 저장한 작업을 복원했습니다.");}else newBlock();}else{render();fit();}},
         requestLeave(){return state.autosaveOK||window.confirm("자동 저장하지 못한 작업이 있습니다. 로비로 돌아갈까요?");},
         cancelSelection,
+        // 작업 중인 입력란과 패널을 다시 만들지 않아 미적용 입력도 유지합니다.
+        resume(){draw();},
         getCurrentBlock(){return block()?M.copy(block()):null;},
         getView(){return {...state.view};}
     });

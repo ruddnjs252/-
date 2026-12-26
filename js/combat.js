@@ -243,6 +243,7 @@ function applyDamageToGoblin(dmg, targetGob, hitOptions = {}) {
     let gob = targetGob || getCombatEnemies()[0];
     if (!gob || !gob.active) return;
     markEnemyHealthVisible(gob);
+    if (gob.testMap && typeof isMapTestPlay === "function" && isMapTestPlay()) { damageMapTestGoblin(dmg, gob, hitOptions); return; }
     if (gob.practice) { damagePracticeMonster(dmg, gob, hitOptions); return; }
 
     gob.hp -= dmg;

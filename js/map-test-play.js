@@ -1,0 +1,132 @@
+// 맵제작툴의 블록 복사본을 게임 루프에서 독립적으로 시험합니다.
+const MAP_TEST_TILE_SIZE = 64;
+const mapTestState = { active: false, block: null, width: 0, height: 0, spawn: null, goblins: [], snapshot: null };
+function isMapTestPlay() { return mapTestState.active && currentMap === "mapTest"; }
+function getActiveWorldBounds() {
+    return isMapTestPlay() ? { width: mapTestState.width, height: mapTestState.height } : { width: WORLD_WIDTH, height: WORLD_HEIGHT };
+}
+function mapTestCollision(x, y, width, height) {
+    const map=mapTestState.block, size=MAP_TEST_TILE_SIZE;
+    if(!map || x<0 || y<0 || x+width>mapTestState.width || y+height>mapTestState.height) return true;
+    const left=Math.floor(x/size),right=Math.floor((x+width-0.0001)/size),top=Math.floor(y/size),bottom=Math.floor((y+height-0.0001)/size);
+    for(let ty=top;ty<=bottom;ty++)for(let tx=left;tx<=right;tx++)if(map.tiles[ty]?.[tx]==="wall")return true;
+    return false;
+}
+function createMapTestData(source,playerWidth,playerHeight) {
+    const model=window.UTUMapEditorModel,block=model.copy(source),validation=model.validate(block);
+    if(validation.errors.length)throw new Error(`블록을 확인해 주세요: ${validation.errors.join(" / ")}`);
+    const size=MAP_TEST_TILE_SIZE,width=block.size.width*size,height=block.size.height*size;
+    const fits=(x,y)=>{
+        const left=x-playerWidth/2,top=y-playerHeight/2,right=left+playerWidth,bottom=top+playerHeight;
+        if(left<0||top<0||right>width||bottom>height)return false;
+        for(let ty=Math.floor(top/size);ty<=Math.floor((bottom-0.0001)/size);ty++)for(let tx=Math.floor(left/size);tx<=Math.floor((right-0.0001)/size);tx++)if(block.tiles[ty]?.[tx]==="wall")return false;
+        return true;
+    };
+    const position=o=>({x:(o.x+0.5)*size,y:(o.y+0.5)*size});
+    const respawns=block.objects.filter(o=>o.type==="revivalSpawn").map(position);
+    let spawn=respawns.find(p=>fits(p.x,p.y));
+    const fallback=!spawn;
+    if(!spawn){
+        const candidates=[];
+        for(let y=0;y<block.size.height;y++)for(let x=0;x<block.size.width;x++){
+            const p=position({x,y});if(fits(p.x,p.y))candidates.push({...p,dist:Math.hypot(p.x-width/2,p.y-height/2)});
+        }
+        candidates.sort((a,b)=>a.dist-b.dist);if(candidates.length)spawn={x:candidates[0].x,y:candidates[0].y};
+    }
+    if(!spawn)throw new Error("플레이어가 설 수 있는 칸이 없습니다. 벽을 바꾸거나 안전한 바닥을 만들어 주세요.");
+    const goblins=block.objects.filter(o=>o.type==="mobSpawn").map((o,index)=>({
+        id:`map-test-goblin-${index}`, ...position(o), size:30, hp:HEALTH_RULES.goblinHearts*2, maxHp:HEALTH_RULES.goblinHearts*2,
+        name:o.mob==="goblin"?"고블린":"고블린 (임시)",speed:0.65,damage:attackToHealthDamage(HEALTH_RULES.goblinAttack),expReward:0,active:true,testMap:true
+    }));
+    const overlapping=block.objects.filter(o=>o.type==="mobSpawn"&&block.tiles[o.y]?.[o.x]==="wall").length;
+    return {block,width,height,spawn,goblins,fallback,overlapping};
+}
+const mapTestToolbar=document.createElement("div");
+mapTestToolbar.id="mapTestToolbar";mapTestToolbar.hidden=true;
+mapTestToolbar.innerHTML='<span id="mapTestMessage">테스트 플레이</span><button id="mapTestReturn" type="button">맵제작툴로 돌아가기</button>';
+document.body.appendChild(mapTestToolbar);
+function setMapTestMessage(message) { document.getElementById("mapTestMessage").textContent=message; }
+function startMapTestPlay(source) {
+    if(gameState!=="mapEditor" || mapTestState.active) return {ok:false,message:"맵제작툴에서 테스트를 시작해 주세요."};
+    let data,original,sandbox;
+    try {
+        data=createMapTestData(source,player.width,player.height);
+        original={player,myInventoryItems,personalStorage,containerMaps,gridMap,storageMap,quest,dolpha,fieldItems,targetedFieldItem,projectiles,floatingTexts,visualEffects,camera,
+            zoom:cameraZoom,currentMap,inventory,equipment,totalFreePoints,tempSelectedJobs,vpadDisplay:document.getElementById("vpad-container").style.display};
+        sandbox=structuredClone(original);
+    } catch(error) { return {ok:false,message:error.message||"테스트 맵을 만들지 못했습니다."}; }
+    mapTestState.snapshot=original;mapTestState.block=data.block;mapTestState.width=data.width;mapTestState.height=data.height;mapTestState.spawn=data.spawn;mapTestState.goblins=data.goblins;
+    player=sandbox.player;myInventoryItems=sandbox.myInventoryItems;window.myInventoryItems=myInventoryItems;personalStorage=sandbox.personalStorage;
+    containerMaps=sandbox.containerMaps;gridMap=sandbox.gridMap;storageMap=sandbox.storageMap;quest=sandbox.quest;dolpha=sandbox.dolpha;
+    inventory=sandbox.inventory;equipment=sandbox.equipment;totalFreePoints=sandbox.totalFreePoints;tempSelectedJobs=sandbox.tempSelectedJobs;camera=sandbox.camera;
+    fieldItems=[];projectiles=[];floatingTexts=[];visualEffects=[];dolpha.isFollowing=false;
+    mapTestState.active=true;currentMap="mapTest";gameState="playing";clearPracticeActions();
+    player.x=data.spawn.x;player.y=data.spawn.y;player.currentHp=player.maxHp;player.bonusHp=0;player.currentStamina=player.maxStamina;player.currentMana=player.maxMana;
+    if(typeof getPlayerHeartLayout==="function")getPlayerHeartLayout();
+    cameraZoom=1.35;window.cameraZoom=cameraZoom;
+    mapToolScreen.classList.add("hidden-screen");mapToolScreen.inert=true;mapToolScreen.setAttribute("aria-hidden","true");
+    mapTestToolbar.hidden=false;document.getElementById("vpad-container").style.display="block";
+    const warnings=[];if(data.fallback)warnings.push("안전한 부활 스폰이 없어 바닥에서 시작");if(data.overlapping)warnings.push(`벽에 겹친 몹 스폰 ${data.overlapping}개`);
+    setMapTestMessage(`테스트 플레이${warnings.length?" · "+warnings.join(" · "):""}`);
+    document.activeElement?.blur();return {ok:true};
+}
+function exitMapTestPlay() {
+    if(!isMapTestPlay())return false;
+    if(dragItemState.active||consumableDragState.active){setMapTestMessage("아이템을 놓은 뒤 편집기로 돌아가세요.");return false;}
+    if(gameState==="inventory"||gameState==="storage")closeUI();
+    clearPracticeActions();const saved=mapTestState.snapshot;
+    player=saved.player;myInventoryItems=saved.myInventoryItems;window.myInventoryItems=myInventoryItems;personalStorage=saved.personalStorage;
+    containerMaps=saved.containerMaps;gridMap=saved.gridMap;storageMap=saved.storageMap;quest=saved.quest;dolpha=saved.dolpha;
+    fieldItems=saved.fieldItems;targetedFieldItem=saved.targetedFieldItem;projectiles=saved.projectiles;floatingTexts=saved.floatingTexts;visualEffects=saved.visualEffects;
+    camera=saved.camera;cameraZoom=saved.zoom;window.cameraZoom=cameraZoom;currentMap=saved.currentMap;
+    inventory=saved.inventory;equipment=saved.equipment;totalFreePoints=saved.totalFreePoints;tempSelectedJobs=saved.tempSelectedJobs;
+    mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;
+    keys={};isMenuOpen=false;sysMenuOverlay.style.display="none";document.getElementById("deathUI").style.display="none";
+    document.getElementById("vpad-container").style.display=saved.vpadDisplay;mapTestToolbar.hidden=true;gameState="mapEditor";
+    mapToolScreen.inert=false;mapToolScreen.setAttribute("aria-hidden","false");mapToolScreen.classList.remove("hidden-screen");
+    if(typeof updateQuickSlotUI==="function")updateQuickSlotUI();
+    window.UTUMapEditor.resume();document.getElementById("cadTestPlay").focus();return true;
+}
+document.getElementById("mapTestReturn").addEventListener("click",exitMapTestPlay);
+function updateMapTestPlay() {
+    if(!isMapTestPlay() || gameState!=="playing")return;
+    if(player.currentHp+(player.bonusHp||0)<=0){
+        resetPlayerJump();player.x=mapTestState.spawn.x;player.y=mapTestState.spawn.y;player.currentHp=player.maxHp;player.bonusHp=0;player.currentStamina=player.maxStamina;
+        if(typeof getPlayerHeartLayout==="function")getPlayerHeartLayout();setMapTestMessage("테스트 중 체력이 소진되어 시작 위치에서 다시 시작했습니다.");
+    }
+}
+function damageMapTestGoblin(damage,gob,hitOptions) {
+    if(!isMapTestPlay()||!mapTestState.goblins.includes(gob)||!gob.active)return;
+    gob.hp=Math.max(0,gob.hp-damage);addFloatingText(gob.x,gob.y-gob.size,damage/2,"orange");
+    if(gob.hp>0 && typeof triggerGoblinHitVisual==="function")triggerGoblinHitVisual(gob,hitOptions);
+    if(gob.hp===0){gob.active=false;if(player.lockedTarget===gob)player.lockedTarget=null;}
+}
+function drawMapTestWorld(context) {
+    const block=mapTestState.block,size=MAP_TEST_TILE_SIZE;
+    context.save();context.fillStyle="#292e30";context.fillRect(0,0,mapTestState.width,mapTestState.height);
+    for(let y=0;y<block.size.height;y++)for(let x=0;x<block.size.width;x++){
+        const tile=block.tiles[y][x],px=x*size,py=y*size;
+        if(tile==="wall"){context.fillStyle="#272a36";context.fillRect(px,py,size,size);context.strokeStyle="#495066";context.lineWidth=2;context.strokeRect(px+1,py+1,size-2,size-2);}
+        else {context.fillStyle=tile==="entrance"?"#83693f":"#343b38";context.fillRect(px,py,size,size);context.strokeStyle="#52605a";context.lineWidth=1;context.strokeRect(px,py,size,size);}
+    }
+    context.textAlign="center";context.textBaseline="middle";context.font="bold 11px sans-serif";
+    for(const object of block.objects){
+        if(object.type==="mobSpawn")continue;
+        const x=(object.x+0.5)*size,y=(object.y+0.5)*size;
+        if(object.type==="chest"){
+            const image=lootChestSprites.closed;
+            if(image.complete&&image.naturalWidth){context.imageSmoothingEnabled=false;context.drawImage(image,64,112,408,296,x-25,y-18,50,36);}
+            else {context.fillStyle="#a96b3b";context.fillRect(x-18,y-16,36,32);}
+            context.fillStyle="#fff2cc";context.fillText("상자 (표시용)",x,y-25);
+        }else if(object.type==="stairs"){
+            context.fillStyle="#8999ac";context.fillRect(x-22,y-18,44,36);context.strokeStyle="#364755";context.lineWidth=3;
+            for(let i=-1;i<=1;i++){context.beginPath();context.moveTo(x-16,y+i*9);context.lineTo(x+16,y+i*9);context.stroke();}
+            context.fillStyle="#fff";context.fillText("계단 · "+object.direction,x,y-27);
+        }else if(object.type==="revivalSpawn"){
+            context.beginPath();context.arc(x,y,19,0,Math.PI*2);context.fillStyle="#408d85";context.fill();context.fillStyle="#fff";context.fillText("+",x,y);context.fillText("부활 스폰",x,y-28);
+        }else if(object.type==="npcSpawn"){
+            context.beginPath();context.arc(x,y,17,0,Math.PI*2);context.fillStyle="#826eaa";context.fill();context.fillStyle="#fff";context.fillText("N",x,y);context.fillText("NPC 미정",x,y-27);
+        }
+    }
+    context.restore();
+}
