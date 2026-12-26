@@ -1,0 +1,50 @@
+.intro-screen.map-tool-screen { display:flex; align-items:stretch; justify-content:flex-start; padding:0; background:#121b20; user-select:text; }
+.intro-screen.map-tool-screen.hidden-screen { display:none; }
+.map-tool-shell { width:100%; max-width:none; height:100%; min-height:0; gap:0; color:#e8eeeb; font:13px/1.4 system-ui,sans-serif; }
+.cad-top { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 12px; background:#18272d; border-bottom:1px solid #3d5359; }
+.cad-title { font-size:16px; font-weight:750; margin-right:10px; color:#deeee6; }
+.cad-btn { min-height:32px; padding:5px 10px; border:1px solid #506b6b; border-radius:4px; background:#263d42; color:#e5f0e9; cursor:pointer; font:inherit; }
+.cad-btn:hover,.cad-btn:focus-visible { background:#3c5b53; } .cad-btn:disabled { opacity:.4; cursor:default; }
+.cad-btn.primary { background:#9cd6b7; border-color:#9cd6b7; color:#11281d; font-weight:700; }
+.cad-spacer { flex:1; }
+.cad-workspace { position:relative; flex:1; min-height:0; overflow:hidden; background:#111b20; }
+.cad-canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair; outline:none; }
+.cad-floating { position:absolute; z-index:2; border:1px solid #4b6465; border-radius:6px; background:#182a30ed; box-shadow:0 6px 20px #0006; }
+.cad-left { left:12px; top:12px; width:190px; padding:8px; }
+.cad-mini-head { display:flex; justify-content:space-between; align-items:center; color:#c0d5c9; font-size:11px; }
+.cad-mini { display:block; width:190px; height:135px; margin-top:5px; background:#101b1e; cursor:pointer; }
+.cad-blocks { margin-top:8px; border-top:1px solid #405356; padding-top:6px; }
+.cad-blocks summary,.cad-help summary,.cad-validation summary { cursor:pointer; color:#d5e7dd; font-weight:700; }
+.cad-block-list { max-height:100px; overflow:auto; margin:5px 0; }
+.cad-block-list button { display:block; width:100%; padding:5px; border:0; background:transparent; text-align:left; color:#c7d9d1; cursor:pointer; }
+.cad-block-list button[aria-current=true] { background:#36594a; color:white; }
+.cad-size { display:flex; gap:4px; align-items:center; margin-top:6px; }
+.cad-size input { width:50px; }
+.cad-help { top:12px; right:12px; width:230px; padding:8px 10px; }
+.cad-help p { margin:6px 0; color:#bdcec7; font-size:11px; line-height:1.5; }
+.cad-inspector { left:12px; bottom:12px; width:190px; max-height:35%; overflow:auto; padding:8px; }
+.cad-inspector[hidden] { display:none; }
+.cad-inspector-row { border-top:1px solid #405356; margin-top:6px; padding-top:6px; }
+.cad-inspector-row strong { display:block; color:#dcece2; font-size:11px; }
+.cad-inspector-row input { box-sizing:border-box; width:100%; margin:4px 0; padding:5px; border:1px solid #526b69; border-radius:4px; background:#101d21; color:#f0f5f2; font:inherit; }
+.cad-inspector-row .cad-btn { min-height:26px; margin-right:4px; padding:3px 7px; font-size:11px; }
+.cad-inspector-note { margin:5px 0; color:#bdcec7; font-size:11px; }
+.cad-validation { top:12px; right:270px; max-width:320px; max-height:240px; overflow:auto; padding:8px 10px; }
+.cad-validation p { margin:5px 0; font-size:11px; color:#d7e6df; } .cad-validation .warning { color:#ffd195; }
+.cad-command { left:50%; bottom:20px; transform:translateX(-50%); width:min(460px,calc(100% - 32px)); padding:8px; }
+.cad-command[hidden],.cad-validation[hidden] { display:none; }
+.cad-suggestions { max-height:170px; overflow:auto; }
+.cad-suggestions button { display:block; width:100%; border:0; border-radius:3px; background:transparent; color:#c9ded3; text-align:left; padding:5px 7px; cursor:pointer; font:inherit; }
+.cad-suggestions button:hover { background:#345347; }
+.cad-command-row { display:flex; gap:6px; align-items:center; }
+.cad-command-row span { font-weight:bold; color:#a9dcbf; }
+.cad-input, .cad-dialog input, .cad-dialog select, .cad-dialog textarea, .cad-size input { box-sizing:border-box; border:1px solid #526b69; border-radius:4px; background:#101d21; color:#f0f5f2; padding:7px; font:inherit; }
+.cad-input { width:100%; outline:none; } .cad-input:focus { border-color:#9cd6b7; }
+.cad-footer { display:flex; justify-content:space-between; gap:10px; padding:5px 12px; background:#18272d; color:#a8bfb3; font-size:11px; }
+.cad-footer .error { color:#ffb6a2; }
+.cad-dialog { width:min(440px,90vw); border:1px solid #607c72; border-radius:8px; background:#1c2d30; color:#edf4ed; padding:20px; }
+.cad-dialog::backdrop { background:#000a; } .cad-dialog h2 { margin:0 0 12px; font-size:19px; }
+.cad-dialog label { display:block; margin:10px 0; color:#c8d9cf; } .cad-dialog input,.cad-dialog select,.cad-dialog textarea { display:block; width:100%; margin-top:4px; }
+.cad-dialog textarea { min-height:75px; resize:vertical; } .cad-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:15px; }
+.cad-dialog .cad-hint { color:#a9c0b3; font-size:11px; } .cad-dialog .cad-error { color:#ffb7a5; }
+@media(max-width:800px) { .cad-left { width:145px; } .cad-mini { width:145px; height:105px; } .cad-help { width:170px; } .cad-validation { right:195px; } }

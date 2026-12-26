@@ -57,7 +57,7 @@ export async function checkMapTool({ send, evaluate, until, capture }) {
     await click('#lobbyMapToolButton');
     assert.equal(await evaluate(`gameState==='mapEditor' && !mapToolScreen.classList.contains('hidden-screen') && lobbyScreen.classList.contains('hidden-screen')`),true);
     assert.equal(await evaluate(`lobbyScreen.inert && !mapToolScreen.inert && mapToolScreen.getAttribute('aria-hidden')==='false'`),true);
-    assert.equal(await evaluate(`!!document.getElementById('meBoard') && !!document.getElementById('meExportTop')`),true,'맵 편집 보드와 JSON 저장 버튼 표시');
+    assert.equal(await evaluate(`!!document.getElementById('cadCanvas') && !!document.getElementById('cadSave')`),true,'맵 편집 보드와 JSON 저장 버튼 표시');
     assert.deepEqual(await state(),closed);
     if (capture) await capture('map-tool');
     const before=await evaluate('({x:player.x,y:player.y})');
@@ -74,7 +74,8 @@ export async function checkMapTool({ send, evaluate, until, capture }) {
     await click('#lobbyMapToolButton');
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
     await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});
-    assert.equal(await evaluate('gameState'),'lobby');
+    assert.equal(await evaluate('gameState'),'mapEditor','Esc는 편집기를 닫지 않고 선택을 취소');
+    await click('#mapToolBackButton');
     assert.deepEqual(await state(),closed);
 
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});

@@ -415,7 +415,7 @@
 // [ESC 및 뒤로가기 중앙 관제탑]
 function handleEscAction() {
             if (gameState === "mapEditor") {
-                closeMapTool();
+                window.UTUMapEditor?.cancelSelection();
             } else if (gameState === "lobby" && document.getElementById("lobbyDeveloperButton")?.getAttribute("aria-expanded") === "true") {
                 setDeveloperMenuOpen(false);
                 document.getElementById("lobbyDeveloperButton").focus();

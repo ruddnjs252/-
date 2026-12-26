@@ -11,8 +11,7 @@ import { checkTitleTransition } from './title-transition-checks.mjs';
 import { checkPlayerMotion } from './player-motion-checks.mjs';
 import { checkPracticeRoom } from './practice-checks.mjs';
 import { checkMapTool } from './map-tool-checks.mjs';
-import { checkMapEditor } from './map-editor-checks.mjs';
-import { checkMapPatterns } from './map-pattern-checks.mjs';
+import { checkCadEditor } from './map-cad-checks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'utu-title-check-'));
@@ -29,8 +28,9 @@ const healthOnly = process.argv.includes('--health');
 const shieldOnly = process.argv.includes('--shield');
 const mapToolOnly = process.argv.includes('--map-tool');
 const patternOnly = process.argv.includes('--patterns') || process.argv.includes('--patterns-file');
-const editorFileOnly = process.argv.includes('--editor-file') || process.argv.includes('--patterns-file');
-const editorOnly = process.argv.includes('--editor') || editorFileOnly || patternOnly;
+const cadOnly = process.argv.includes('--cad') || process.argv.includes('--cad-file');
+const editorFileOnly = process.argv.includes('--editor-file') || process.argv.includes('--patterns-file') || process.argv.includes('--cad-file');
+const editorOnly = process.argv.includes('--editor') || editorFileOnly || patternOnly || cadOnly;
 const goblinOnly = process.argv.includes('--goblin');
 const cameraOnly = process.argv.includes('--practice-camera');
 const charactersOnly = process.argv.includes('--practice-characters');
@@ -151,13 +151,6 @@ try {
     await send('Runtime.enable');
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
-        if (${patternOnly}) {
-            const originalAddEventListener = window.addEventListener;
-            window.addEventListener = function(type, ...args) {
-                if (type === 'beforeunload') return;
-                return originalAddEventListener.call(this, type, ...args);
-            };
-        }
         window.__titleWebglCalls = 0;
         const originalContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function(type, ...args) {
@@ -186,9 +179,7 @@ try {
             await delay(600);const result=await send('Page.captureScreenshot',{format:'png'});
             const target=path.join(temporary,name+'.png');fs.writeFileSync(target,Buffer.from(result.data,'base64'));console.log(`화면: ${target}`);
         } : null;
-        const result=patternOnly
-            ? await checkMapPatterns({send,evaluate,until,navigate,url,downloadDir:temporary,capture})
-            : await checkMapEditor({send,evaluate,until,downloadDir:temporary,capture});
+        const result=await checkCadEditor({send,evaluate,until,navigate,url,downloadDir:temporary,capture});
         assert.deepEqual(exceptions,[],'브라우저에서 처리되지 않은 오류가 발생했습니다.');
         console.log(JSON.stringify(result));
     } else if (mapToolOnly) {

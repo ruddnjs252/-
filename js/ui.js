@@ -47,7 +47,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.4.1224.2</div>
+            <div class="title-version">v0.2.4.1226.1</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -90,7 +90,7 @@ document.body.appendChild(animScreen);
 const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div class="lobby-version">v0.2.4.1224.2</div>
+            <div class="lobby-version">v0.2.4.1226.1</div>
             <div class="lobby-shell">
                 <header class="lobby-heading">
                     <h2>로비</h2>
@@ -117,7 +117,7 @@ lobbyScreen.innerHTML = `
         `;
 document.body.appendChild(lobbyScreen);
 
-// 맵 제작 화면의 상세 UI는 아직 정해지지 않아 빈 작업 영역만 둡니다.
+// 맵 제작 화면의 실제 작업대는 별도 편집기 스크립트에서 구성합니다.
 const mapToolScreen = document.createElement("div");
 mapToolScreen.className = "intro-screen map-tool-screen hidden-screen";
 mapToolScreen.setAttribute("aria-label", "맵제작툴");

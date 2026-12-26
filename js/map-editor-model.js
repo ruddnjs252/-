@@ -1,9 +1,9 @@
 // UTU 맵제작툴 1차 임시 형식. 게임의 MAP_DATA와는 별도로 관리합니다.
 (function (global) {
     "use strict";
-    const FORMAT_VERSION = "0.1";
-    // TODO: 기획 확정 필요 — 16×16은 예시이며, 범위는 편집기 성능을 위한 임시 제한입니다.
-    const CONFIG = Object.freeze({ defaultWidth: 16, defaultHeight: 16, minSize: 1, maxSize: 64, historyLimit: 100 });
+    const FORMAT_VERSION = "0.2";
+    // 크기 범위는 편집기 성능을 위한 임시 제한입니다.
+    const CONFIG = Object.freeze({ defaultWidth: 18, defaultHeight: 18, minSize: 1, maxSize: 64, historyLimit: 100 });
     const TILE_TYPES = Object.freeze(["floor", "wall", "entrance"]);
     const OBJECT_TYPES = Object.freeze(["stairs", "chest", "mobSpawn", "revivalSpawn", "npcSpawn"]);
     // TODO: 기획 확정 필요 — 아래 제안값은 입력 가능한 예시이며, 다른 값도 사용할 수 있습니다.
@@ -11,11 +11,17 @@
     const copy = value => structuredClone(value);
     const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
 
-    function createBlock(world, blockId, width = CONFIG.defaultWidth, height = CONFIG.defaultHeight) {
-        if (!positiveInteger(world) || !positiveInteger(blockId) || blockId > 999) throw new Error("월드는 1 이상, 블록 번호는 001~999여야 합니다.");
+    const validName = name => typeof name === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(name);
+    function createBlock(world = 1, blockId = "001b", width = CONFIG.defaultWidth, height = CONFIG.defaultHeight) {
+        if (!positiveInteger(world) || !validName(blockId)) throw new Error("월드는 1 이상, 블록 이름은 영문·숫자·-·_로 입력하세요.");
         checkSize(width, height);
-        return { version: FORMAT_VERSION, world, blockId, memo: "", size: { width, height },
+        const block = { version: FORMAT_VERSION, world, blockId, memo: "", size: { width, height },
             tiles: Array.from({ length: height }, () => Array(width).fill("floor")), objects: [] };
+        for (let x = 0; x < width; x++) { block.tiles[0][x] = "wall"; block.tiles[height - 1][x] = "wall"; }
+        for (let y = 0; y < height; y++) { block.tiles[y][0] = "wall"; block.tiles[y][width - 1] = "wall"; }
+        for (const x of [Math.floor((width - 1) / 2), Math.floor(width / 2)]) { block.tiles[0][x] = "entrance"; block.tiles[height - 1][x] = "entrance"; }
+        for (const y of [Math.floor((height - 1) / 2), Math.floor(height / 2)]) { block.tiles[y][0] = "entrance"; block.tiles[y][width - 1] = "entrance"; }
+        return block;
     }
 
     function checkSize(width, height) {
@@ -26,9 +32,9 @@
     function validate(block) {
         const errors = [], warnings = [];
         if (!block || typeof block !== "object" || Array.isArray(block)) return { errors: ["JSON은 블록 객체여야 합니다."], warnings };
-        if (block.version !== FORMAT_VERSION) errors.push("지원하지 않는 JSON 버전입니다.");
+        if (block.version !== FORMAT_VERSION && block.version !== "0.1") errors.push("지원하지 않는 JSON 버전입니다.");
         if (!positiveInteger(block.world)) errors.push("월드 번호는 1 이상의 정수여야 합니다.");
-        if (!positiveInteger(block.blockId) || block.blockId > 999) errors.push("블록 번호는 001~999여야 합니다.");
+        if (block.version === "0.1" ? (!positiveInteger(block.blockId) || block.blockId > 999) : !validName(block.blockId)) errors.push("블록 이름이 올바르지 않습니다.");
         if (typeof block.memo !== "string") errors.push("의도 메모는 문자열이어야 합니다.");
         const width = block.size?.width, height = block.size?.height;
         let validSize = true;
@@ -62,6 +68,7 @@
         try { block = JSON.parse(text); } catch { throw new Error("JSON 파일을 읽을 수 없습니다. 형식을 확인해 주세요."); }
         const result = validate(block);
         if (result.errors.length) throw new Error(result.errors.join("\n"));
+        if (block.version === "0.1") { block.version = FORMAT_VERSION; block.blockId = `${String(block.blockId).padStart(3, "0")}b`; }
         return block;
     }
 
@@ -117,6 +124,38 @@
         return object;
     }
 
-    function filename(block) { return `W${block.world}-${String(block.blockId).padStart(3, "0")}.json`; }
-    global.UTUMapEditorModel = Object.freeze({ FORMAT_VERSION, CONFIG, TILE_TYPES, OBJECT_TYPES, OPTIONS, copy, createBlock, validate, parse, resize, entrancePositions, patternCoverage, applyEntrancePattern, makeObject, filename });
+    function filename(block) { return `${block.world}w-${block.blockId}.json`; }
+    function line(x0, y0, x1, y1) {
+        const cells=[], dx=Math.abs(x1-x0), dy=Math.abs(y1-y0), sx=x0<x1?1:-1, sy=y0<y1?1:-1;
+        let err=dx-dy;
+        while (true) { cells.push({x:x0,y:y0}); if(x0===x1 && y0===y1) break; const e=err*2; if(e>-dy){err-=dy;x0+=sx;} if(e<dx){err+=dx;y0+=sy;} }
+        return cells;
+    }
+    function transform(block, kind) {
+        const out=copy(block), w=block.size.width, h=block.size.height;
+        const point=(x,y)=>kind === "rotate" ? {x:h-1-y,y:x} : {x:w-1-x,y};
+        if(kind!=="rotate" && kind!=="flip") throw new Error("알 수 없는 변환입니다.");
+        out.size=kind==="rotate" ? {width:h,height:w} : {width:w,height:h};
+        out.tiles=Array.from({length:out.size.height},()=>Array(out.size.width).fill("floor"));
+        block.tiles.forEach((row,y)=>row.forEach((tile,x)=>{const p=point(x,y);out.tiles[p.y][p.x]=tile;}));
+        const directions=kind==="rotate" ? {up:"right",right:"down",down:"left",left:"up"} : {left:"right",right:"left",up:"up",down:"down"};
+        out.objects=block.objects.map(object=>{const value={...copy(object),...point(object.x,object.y)};if(value.type==="stairs" && Object.hasOwn(directions,value.direction)) value.direction=directions[value.direction];return value;});
+        return out;
+    }
+    function copyRegion(block,a,b) {
+        const left=Math.min(a.x,b.x),top=Math.min(a.y,b.y),right=Math.max(a.x,b.x),bottom=Math.max(a.y,b.y);
+        return {width:right-left+1,height:bottom-top+1,tiles:block.tiles.slice(top,bottom+1).map(row=>row.slice(left,right+1)),
+            objects:block.objects.filter(o=>o.x>=left && o.x<=right && o.y>=top && o.y<=bottom).map(o=>({...copy(o),x:o.x-left,y:o.y-top}))};
+    }
+    function pasteRegion(block,region,x,y) {
+        const out=copy(block), inside=(px,py)=>px>=0 && py>=0 && px<out.size.width && py<out.size.height;
+        let clipped=0;
+        for(let ry=0;ry<region.height;ry++) for(let rx=0;rx<region.width;rx++) {
+            const px=x+rx,py=y+ry;if(!inside(px,py)){clipped++;continue;}
+            out.tiles[py][px]=region.tiles[ry][rx];out.objects=out.objects.filter(o=>o.x!==px || o.y!==py);
+        }
+        for(const object of region.objects) if(inside(x+object.x,y+object.y)) out.objects.push({...copy(object),x:x+object.x,y:y+object.y});
+        return {block:out,clipped};
+    }
+    global.UTUMapEditorModel = Object.freeze({ FORMAT_VERSION, CONFIG, TILE_TYPES, OBJECT_TYPES, OPTIONS, copy, createBlock, validate, parse, resize, entrancePositions, patternCoverage, applyEntrancePattern, makeObject, filename, validName, line, transform, copyRegion, pasteRegion });
 })(globalThis);
