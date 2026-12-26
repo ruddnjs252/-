@@ -1,4 +1,11 @@
-#mapTestToolbar { position:fixed; top:12px; right:12px; z-index:16001; display:flex; align-items:center; gap:10px; max-width:min(70vw,620px); padding:8px 10px; border:1px solid #7aa998; border-radius:6px; background:#152a2eea; color:#e6f5eb; font:13px/1.35 system-ui,sans-serif; box-shadow:0 4px 16px #0008; }
+#mapTestToolbar { position:fixed; top:12px; right:12px; z-index:16001; width:min(520px,calc(100vw - 24px)); box-sizing:border-box; padding:8px 10px; border:1px solid #7aa998; border-radius:6px; background:#152a2ef2; color:#e6f5eb; font:13px/1.35 system-ui,sans-serif; box-shadow:0 4px 16px #0008; }
 #mapTestToolbar[hidden] { display:none; }
-#mapTestMessage { min-width:0; }
+.map-test-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+#mapTestMessage { min-width:0; overflow-wrap:anywhere; }
 #mapTestReturn { flex-shrink:0; padding:8px 11px; border:1px solid #9cd6b7; border-radius:4px; background:#9cd6b7; color:#142820; font:inherit; font-weight:700; cursor:pointer; }
+.map-test-controls { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.map-test-controls label { flex:1 1 160px; color:#d6e8de; font-size:12px; }
+.map-test-controls input[type="range"] { display:block; width:100%; margin:4px 0 0; accent-color:#9cd6b7; cursor:pointer; }
+.map-test-controls button { padding:6px 9px; border:1px solid #658d7d; border-radius:4px; background:#2c5145; color:#effff5; font:inherit; cursor:pointer; }
+.map-test-controls button[aria-pressed="false"] { border-color:#657574; background:#36413f; color:#c4d0c9; }
+.map-test-ratio { margin-top:5px; color:#b7d0c2; font-size:11px; }

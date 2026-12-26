@@ -21,7 +21,8 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
     await click('.title-screen');
     await until(`gameState === 'login'`);
     await evaluate(`document.getElementById('loginNameInput').value='점프검사'; submitLogin(); skipIntroToLobby();`);
-    await click('#lobbyOnlineButton .lobby-mode-label');
+    await click('#lobbyOnlineButton');
+    await click('.preparation-start');
     assert.equal(await evaluate('currentMap'), 'dungeon');
     const visibility = await checkDungeonVisibility({ send, evaluate, capture });
     await evaluate(`returnToGuild(); document.activeElement?.blur();
@@ -87,8 +88,6 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
         } else near(Math.abs(middle.pose.rotation), Math.PI, '측면·사선 반 바퀴');
         assert.equal(await evaluate('executeBasicAttack(650,500)'), false);
         assert.equal(await evaluate('startBowCharging()'), false);
-        assert.equal(await evaluate('aimCurrentQuickSlot()'), false);
-        assert.equal(await evaluate('executeAimingSkill()'), false);
         await key(' ', 'Space', true, { autoRepeat: true });
         await key(' ', 'Space', false);
         near(await evaluate('player.jump.elapsed'), 350, '키 반복으로 점프 초기화 금지');

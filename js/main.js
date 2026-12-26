@@ -4,8 +4,13 @@
         const VISION_DISTANCE = 600;
         const VISION_HALF_ANGLE = Math.PI / 6;
         const VISION_NEAR_RADIUS = 35;
+        function isVisionEnabled() {
+            return currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision) ||
+                (typeof isMapTestPlay === "function" && isMapTestPlay() && mapTestState.vision);
+        }
         function getVisionWalls() {
             if (isPracticeRoom()) return [MAP_DATA.practice.barrier];
+            if (typeof isMapTestPlay === "function" && isMapTestPlay()) return getMapTestVisionWalls(VISION_DISTANCE);
             return currentMap === "dungeon" ? (MAP_DATA.dungeon.walls || []) : [];
         }
         // 광선과 직사각형 벽의 첫 교차 거리를 구한다.
@@ -35,7 +40,8 @@
             return angles.map(angle => {
                 const dx = Math.cos(angle), dy = Math.sin(angle);
                 let distance = radius;
-                for (const wall of walls) distance = Math.min(distance, visionRayWallDistance(x, y, dx, dy, wall));
+                if (typeof isMapTestPlay === "function" && isMapTestPlay() && mapTestState.vision) distance = mapTestRayWallDistance(x, y, dx, dy, radius);
+                else for (const wall of walls) distance = Math.min(distance, visionRayWallDistance(x, y, dx, dy, wall));
                 return { x: x + dx * distance, y: y + dy * distance };
             });
         }
@@ -59,14 +65,20 @@
         function isInsidePlayerVision(x, y, centerX, centerY) {
             const dx = x - centerX, dy = y - centerY;
             const distance = Math.hypot(dx, dy);
-            if (distance > 0 && getVisionWalls().some(wall => visionRayWallDistance(centerX, centerY, dx / distance, dy / distance, wall) < distance - 0.001)) return false;
-            if (distance <= VISION_NEAR_RADIUS) return true;
+            if (distance > 0) {
+                const blocked = typeof isMapTestPlay === "function" && isMapTestPlay() && mapTestState.vision
+                    ? mapTestRayWallDistance(centerX, centerY, dx / distance, dy / distance, distance) < distance - 0.001
+                    : getVisionWalls().some(wall => visionRayWallDistance(centerX, centerY, dx / distance, dy / distance, wall) < distance - 0.001);
+                if (blocked) return false;
+            }
+            const nearRadius = VISION_NEAR_RADIUS * (typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1);
+            if (distance <= nearRadius) return true;
             if (distance > VISION_DISTANCE) return false;
             const angle = getVisionAimAngle(centerX, centerY);
             return dx * Math.cos(angle) + dy * Math.sin(angle) >= distance * Math.cos(VISION_HALF_ANGLE);
         }
         function isMonsterVisibleToPlayer(monster, centerX, centerY) {
-            const visionEnabled = currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision);
+            const visionEnabled = isVisionEnabled();
             if (!visionEnabled) return true;
             const radius = monster.size / 2;
             if (isInsidePlayerVision(monster.x, monster.y, centerX, centerY)) return true;
@@ -145,6 +157,7 @@
             let pCenterX = player.x;
             let pCenterY = player.y;
             const playerRadius = player.width / 2;
+            const playerRadiusY = typeof isMapTestPlay === "function" && isMapTestPlay() ? player.height / 2 : playerRadius;
             
             if (gameState === "playing") {
                 const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
@@ -228,9 +241,9 @@
                     nextY += moveInput.y * currentSpeed;
 
                     nextX = Math.max(playerRadius, Math.min(nextX, activeBounds.width - playerRadius));
-                    nextY = Math.max(playerRadius, Math.min(nextY, activeBounds.height - playerRadius));
+                    nextY = Math.max(playerRadiusY, Math.min(nextY, activeBounds.height - playerRadiusY));
 
-                    if (checkObstacleCollision(nextX - playerRadius, nextY - playerRadius)) {
+                    if (checkObstacleCollision(nextX - playerRadius, nextY - playerRadiusY)) {
                         nextX = player.x; nextY = player.y;
                     }
 
@@ -315,7 +328,7 @@
                         p.traveled += Math.hypot(p.vx, p.vy);
 
                         // 벽/장애물 충돌 검사
-                        if (typeof checkObstacleCollision === "function" && checkObstacleCollision(p.x - 5, p.y - 5, ...(isPracticeRoom() ? [10,10] : []))) {
+                        if (typeof checkObstacleCollision === "function" && checkObstacleCollision(p.x - 5, p.y - 5, ...((isPracticeRoom() || (typeof isMapTestPlay === "function" && isMapTestPlay())) ? [10,10] : []))) {
                             if (typeof addVisualEffect === "function") addVisualEffect(p.x, p.y, 10, "gray");
                             // 빗나간 화살은 땅에 박혀 F키/마우스로 회수 가능 (복제 화살 제외)
                             if (p.isPickable && !isPracticeRoom() && typeof fieldItems !== "undefined") {
@@ -468,7 +481,7 @@
                     const dx = pCenterX - gob.x, dy = pCenterY - gob.y;
                     const dist = Math.hypot(dx, dy);
 
-                    if (gameState === "playing" && !isPracticeRoom()) {
+                    if (gameState === "playing" && !isPracticeRoom() && !(typeof isMapTestPlay === "function" && isMapTestPlay() && !mapTestState.monsterAI)) {
                         if (dist > 22) {
                             let nextGx = gob.x + (dx / dist) * gob.speed;
                             let nextGy = gob.y + (dy / dist) * gob.speed;
@@ -494,8 +507,9 @@
                     const moved = Math.hypot(gob.x - (gob.visualX ?? gob.x), gob.y - (gob.visualY ?? gob.y));
                     const running = gameState === "playing" && !isMenuOpen;
                     updateGoblinVisual(gob, motionDelta, running);
-                    const visionEnabled = currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision);
-                    const hidden = visionEnabled && !isInsidePlayerVision(gob.x, gob.y, pCenterX, pCenterY);
+                    const visionEnabled = isVisionEnabled();
+                    const hidden = visionEnabled && (typeof isMapTestPlay === "function" && isMapTestPlay()
+                        ? !isMonsterVisibleToPlayer(gob, pCenterX, pCenterY) : !isInsidePlayerVision(gob.x, gob.y, pCenterX, pCenterY));
                     updateMonsterRipples(gob, moved, motionDelta, hidden, visionEnabled, running);
                     if (gameState === "playing" && hidden) return;
 
@@ -630,7 +644,8 @@
             ctx.beginPath();
             const shadowScale = playerPose.airborne ? 1 - playerPose.height / PLAYER_JUMP.height * 0.45 :
                 (isWalking ? Math.max(0.7, 1 - (Math.abs(bounceY) / 5) * 0.25) : 1);
-            ctx.ellipse(pCenterX, pCenterY + 12, 14 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+            const characterScale = typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1;
+            ctx.ellipse(pCenterX, pCenterY + 12 * characterScale, 14 * shadowScale * characterScale, 6 * shadowScale * characterScale, 0, 0, Math.PI * 2);
             ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
             ctx.fill();
             ctx.restore();
@@ -732,7 +747,7 @@
                     ctx.save();
                     ctx.translate(pCenterX, pCenterY + bounceY);
                     ctx.rotate(weaponRestAngle);
-                    ctx.translate(playerRadius + 8, 0);
+                    ctx.translate(playerRadius / characterScale + 8, 0);
 
                     // 활대 (갈색 우드 곡선)
                     ctx.beginPath();
@@ -765,7 +780,7 @@
                     // ★ [활 차징 3색 게이지 바 렌더링]
                     const barW = 7;
                     const barH = 50;
-                    const barX = pCenterX + playerRadius + 10;
+                    const barX = pCenterX + playerRadius / characterScale + 10;
                     const barY = pCenterY - barH / 2;
 
                     ctx.save();
@@ -973,7 +988,7 @@
             }
 
             // ★ [던전 60도 부채꼴 시야각 제한 및 암흑 마스킹 효과 (투명도 부여: 0.75)]
-            if ((currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision)) && gameState === "playing") {
+            if (isVisionEnabled() && gameState === "playing") {
                 ctx.save();
                 // 1. 전체 화면을 덮는 외부 사각형
                 const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
@@ -1007,7 +1022,7 @@
                 mask.closePath();
                 mask.fill();
                 mask.beginPath();
-                mask.arc(pCenterX, pCenterY, VISION_NEAR_RADIUS, 0, Math.PI * 2);
+                mask.arc(pCenterX, pCenterY, VISION_NEAR_RADIUS * characterScale, 0, Math.PI * 2);
                 mask.fill();
                 mask.restore();
                 ctx.save();
@@ -1032,7 +1047,7 @@
                 ctx.restore();
             }
 
-            if (gameState === "playing" && (currentMap === "dungeon" || (isPracticeRoom() && practiceState.vision))) {
+            if (gameState === "playing" && isVisionEnabled()) {
                 for (const gob of getCombatEnemies()) if (gob.active) drawMonsterRipples(ctx, gob);
             }
 

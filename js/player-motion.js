@@ -76,6 +76,7 @@ function advancePlayerJump(milliseconds) {
     const stepTime = nextTime - jump.elapsed;
     const distance = stepTime / PLAYER_JUMP.duration * PLAYER_JUMP.distance;
     const radius = player.width / 2;
+    const radiusY = typeof isMapTestPlay === "function" && isMapTestPlay() ? player.height / 2 : radius;
     // 얇은 벽도 건너뛰지 않도록 한 번에 최대 4px씩 충돌을 확인합니다.
     const steps = Math.max(1, Math.ceil(distance / 4));
     let x = player.x, y = player.y;
@@ -84,8 +85,8 @@ function advancePlayerJump(milliseconds) {
             const nextX = x + jump.x * distance / steps;
             const nextY = y + jump.y * distance / steps;
             const bounds = typeof getActiveWorldBounds === "function" ? getActiveWorldBounds() : { width: WORLD_WIDTH, height: WORLD_HEIGHT };
-            if (nextX < radius || nextY < radius || nextX > bounds.width - radius || nextY > bounds.height - radius ||
-                checkObstacleCollision(nextX - radius, nextY - radius, player.width, player.height)) {
+            if (nextX < radius || nextY < radiusY || nextX > bounds.width - radius || nextY > bounds.height - radiusY ||
+                checkObstacleCollision(nextX - radius, nextY - radiusY, player.width, player.height)) {
                 jump.blocked = true;
                 break;
             }
@@ -144,6 +145,10 @@ function getPlayerPose() {
 function withPlayerBodyTransform(context, x, y, pose, draw) {
     const centerY = y + PLAYER_FOOT_OFFSET - PLAYER_RENDER_HEIGHT / 2 - pose.height;
     context.save();
+    const scale = typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1;
+    context.translate(x, y);
+    context.scale(scale, scale);
+    context.translate(-x, -y);
     context.translate(x, centerY);
     context.rotate(pose.rotation);
     context.scale(1, pose.scaleY);
