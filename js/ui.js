@@ -47,7 +47,7 @@ titleScreen.innerHTML = `
                 <source src="assets/intro/title.mp4" type="video/mp4">
             </video>
             <div class="title-shade"></div>
-            <div class="title-version">v0.2.4.1226.2</div>
+            <div class="title-version">v0.2.4.1226.3</div>
             <div class="title-prompt">CLICK OR TOUCH</div>
         `;
 document.body.appendChild(titleScreen);
@@ -90,7 +90,7 @@ document.body.appendChild(animScreen);
 const lobbyScreen = document.createElement("div");
 lobbyScreen.className = "intro-screen lobby-screen hidden-screen";
 lobbyScreen.innerHTML = `
-            <div class="lobby-version">v0.2.4.1226.2</div>
+            <div class="lobby-version">v0.2.4.1226.3</div>
             <div class="lobby-shell">
                 <header class="lobby-heading">
                     <h2>로비</h2>

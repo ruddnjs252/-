@@ -52,7 +52,8 @@ function startMapTestPlay(source) {
     try {
         data=createMapTestData(source,player.width,player.height);
         original={player,myInventoryItems,personalStorage,containerMaps,gridMap,storageMap,quest,dolpha,fieldItems,targetedFieldItem,projectiles,floatingTexts,visualEffects,camera,
-            zoom:cameraZoom,currentMap,inventory,equipment,totalFreePoints,tempSelectedJobs,vpadDisplay:document.getElementById("vpad-container").style.display};
+            zoom:cameraZoom,currentMap,inventory,equipment,totalFreePoints,tempSelectedJobs,vpadDisplay:document.getElementById("vpad-container").style.display,
+            introDisplays:[titleScreen,loginScreen,animScreen].map(layer=>layer.style.display)};
         sandbox=structuredClone(original);
     } catch(error) { return {ok:false,message:error.message||"테스트 맵을 만들지 못했습니다."}; }
     mapTestState.snapshot=original;mapTestState.block=data.block;mapTestState.width=data.width;mapTestState.height=data.height;mapTestState.spawn=data.spawn;mapTestState.goblins=data.goblins;
@@ -60,6 +61,8 @@ function startMapTestPlay(source) {
     containerMaps=sandbox.containerMaps;gridMap=sandbox.gridMap;storageMap=sandbox.storageMap;quest=sandbox.quest;dolpha=sandbox.dolpha;
     inventory=sandbox.inventory;equipment=sandbox.equipment;totalFreePoints=sandbox.totalFreePoints;tempSelectedJobs=sandbox.tempSelectedJobs;camera=sandbox.camera;
     fieldItems=[];projectiles=[];floatingTexts=[];visualEffects=[];dolpha.isFollowing=false;
+    // 로그인 배경으로 남은 타이틀을 포함해 게임 캔버스 위의 인트로 레이어를 숨깁니다.
+    for(const layer of [titleScreen,loginScreen,animScreen])layer.style.display="none";
     mapTestState.active=true;currentMap="mapTest";gameState="playing";clearPracticeActions();
     player.x=data.spawn.x;player.y=data.spawn.y;player.currentHp=player.maxHp;player.bonusHp=0;player.currentStamina=player.maxStamina;player.currentMana=player.maxMana;
     if(typeof getPlayerHeartLayout==="function")getPlayerHeartLayout();
@@ -84,6 +87,7 @@ function exitMapTestPlay() {
     keys={};isMenuOpen=false;sysMenuOverlay.style.display="none";document.getElementById("deathUI").style.display="none";
     document.getElementById("vpad-container").style.display=saved.vpadDisplay;mapTestToolbar.hidden=true;gameState="mapEditor";
     mapToolScreen.inert=false;mapToolScreen.setAttribute("aria-hidden","false");mapToolScreen.classList.remove("hidden-screen");
+    [titleScreen,loginScreen,animScreen].forEach((layer,index)=>{layer.style.display=saved.introDisplays[index];});
     if(typeof updateQuickSlotUI==="function")updateQuickSlotUI();
     window.UTUMapEditor.resume();document.getElementById("cadTestPlay").focus();return true;
 }

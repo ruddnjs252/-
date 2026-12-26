@@ -11,7 +11,11 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     const frames=n=>evaluate(`(()=>{for(let i=0;i<${n};i++)gameLoop(performance.now()+i*16)})()`);
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
     await until('playerSprites.loaded');
-    await evaluate(`resizeCanvas();gameState='lobby';titleScreen.style.display='none';loginScreen.style.display='none';animScreen.style.display='none';lobbyScreen.classList.remove('hidden-screen');fieldItems.push({id:'원본 아이템',x:10,y:10});targetedFieldItem=fieldItems[0];window.__mapTestTarget=targetedFieldItem;window.__mapTestPlayer=player;window.__mapTestInventory=myInventoryItems;window.__mapTestQuest=quest;window.__mapTestOriginal=JSON.stringify({player,myInventoryItems,personalStorage,quest,currentMap,fieldItems,targetedFieldItem});window.__mapTestDungeon=JSON.stringify(MAP_DATA.dungeon);window.__mapTestAllMaps=JSON.stringify(MAP_DATA);localStorage.setItem('utu-map-editor-entrance-patterns-v1','기존 패턴 그대로')`);
+    await evaluate(`resizeCanvas();localStorage.setItem('utu_visited','true')`);
+    await click('.title-screen');await until(`gameState==='login'`);
+    await click('#loginNameInput');await send('Input.insertText',{text:'테스트'});await click('.login-screen .lobby-btn');
+    await until(`gameState==='intro'`);await evaluate(`animScreen.id='testIntroScreen'`);await click('#testIntroScreen');await until(`gameState==='lobby'`);
+    await evaluate(`fieldItems.push({id:'원본 아이템',x:10,y:10});targetedFieldItem=fieldItems[0];window.__mapTestTarget=targetedFieldItem;window.__mapTestPlayer=player;window.__mapTestInventory=myInventoryItems;window.__mapTestQuest=quest;window.__mapTestOriginal=JSON.stringify({player,myInventoryItems,personalStorage,quest,currentMap,fieldItems,targetedFieldItem});window.__mapTestDungeon=JSON.stringify(MAP_DATA.dungeon);window.__mapTestAllMaps=JSON.stringify(MAP_DATA);localStorage.setItem('utu-map-editor-entrance-patterns-v1','기존 패턴 그대로')`);
     await click('#lobbyDeveloperButton');await click('#lobbyMapToolButton');
     assert.match(await evaluate(`document.querySelector('.cad-help').textContent`),/t · 타일/);
     await command('r');await cell(4,4);
@@ -24,8 +28,11 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await press('Escape','Escape');await cell(9,10);
     await evaluate(`document.querySelector('#cadInspector input[aria-label="파밍 상자 옵션"]').value='아직 적용하지 않은 입력';document.getElementById('cadWidth').value='17'`);
     const saved=await current(),view=await evaluate('UTUMapEditor.getView()');
+    const introDisplays=await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>layer.style.display)`);
+    assert.notEqual(await evaluate(`getComputedStyle(titleScreen).display`),'none','실제 흐름에서 타이틀 배경이 남아 있음');
     await click('#cadTestPlay');
     assert.equal(await evaluate('gameState'),'playing');assert.equal(await evaluate('currentMap'),'mapTest');
+    assert.deepEqual(await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>getComputedStyle(layer).display)`),['none','none','none'],'게임 화면 위 인트로 레이어 숨김');
     assert.equal(await evaluate('isMapTestPlay()'),true);assert.equal(await evaluate('mapTestState.block===UTUMapEditor.getCurrentBlock()'),false);
     assert.deepEqual(await evaluate('({x:player.x,y:player.y})'),{x:288,y:288},'부활 스폰에서 시작');
     const goblins=await evaluate('getCombatEnemies().map(g=>({x:g.x,y:g.y,name:g.name,active:g.active}))');
@@ -55,6 +62,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('getCombatEnemies()[0].active'),false,'테스트 고블린 사망 시 기존 던전 리스폰을 사용하지 않음');
     await click('#mapTestReturn');
     assert.equal(await evaluate('gameState'),'mapEditor');assert.deepEqual(await current(),saved);assert.deepEqual(await evaluate('UTUMapEditor.getView()'),view,'편집 화면 시점 보존');
+    assert.deepEqual(await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>layer.style.display)`),introDisplays,'편집기 복귀 시 이전 인트로 레이어 상태 복원');
     assert.equal(await evaluate(`document.querySelector('#cadInspector input[aria-label="파밍 상자 옵션"]').value`),'아직 적용하지 않은 입력','적용 전 옵션 입력도 보존');
     assert.equal(await evaluate(`document.getElementById('cadWidth').value`),'17','적용 전 크기 입력도 보존');
     assert.equal(await evaluate(`player===window.__mapTestPlayer && myInventoryItems===window.__mapTestInventory && quest===window.__mapTestQuest && targetedFieldItem===window.__mapTestTarget`),true,'원본 객체 복구');
@@ -64,6 +72,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate(`localStorage.getItem('utu-map-editor-entrance-patterns-v1')`),'기존 패턴 그대로');
     await click('#cadUndo');assert.equal((await current()).tiles[4][6],'floor','복귀 후 되돌리기 기록 보존');await click('#cadRedo');assert.deepEqual(await current(),saved,'복귀 후 다시하기 기록 보존');
     await click('#cadNew');await click('#cadTestPlay');assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/바닥에서 시작/,'부활 스폰이 없으면 안전한 바닥 선택');
+    assert.deepEqual(await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>getComputedStyle(layer).display)`),['none','none','none'],'재진입해도 게임 위 인트로 레이어 숨김');
     await press('KeyI','i');assert.equal(await evaluate('gameState'),'inventory','테스트 중 인벤토리 열기');await click('#mapTestReturn');assert.equal(await evaluate('gameState'),'mapEditor');assert.equal(await evaluate(`document.getElementById('inventoryUI').style.display`),'none','인벤토리를 열어도 편집기로 안전하게 복귀');
     const {root}=await send('DOM.getDocument',{depth:1}),{nodeId}=await send('DOM.querySelector',{nodeId:root.nodeId,selector:'#cadFile'});
     const importBlock=async(name,data)=>{const file=path.join(downloadDir,name);fs.writeFileSync(file,JSON.stringify(data));await send('DOM.setFileInputFiles',{nodeId,files:[file]});await until(`document.getElementById('cadStatus').textContent.includes(${JSON.stringify(name)})`);};
