@@ -1,10 +1,10 @@
 // UTU 맵제작툴 1차 임시 형식. 게임의 MAP_DATA와는 별도로 관리합니다.
 (function (global) {
     "use strict";
-    const FORMAT_VERSION = "0.2";
+    const FORMAT_VERSION = "0.3";
     // 크기 범위는 편집기 성능을 위한 임시 제한입니다.
     const CONFIG = Object.freeze({ defaultWidth: 18, defaultHeight: 18, minSize: 1, maxSize: 64, historyLimit: 100 });
-    const TILE_TYPES = Object.freeze(["floor", "wall", "entrance"]);
+    const TILE_TYPES = Object.freeze(["floor", "wall", "entrance", "pillar"]);
     const OBJECT_TYPES = Object.freeze(["stairs", "chest", "mobSpawn", "revivalSpawn", "npcSpawn"]);
     // TODO: 기획 확정 필요 — 아래 제안값은 입력 가능한 예시이며, 다른 값도 사용할 수 있습니다.
     const OPTIONS = Object.freeze({ stairDirections: ["up", "down", "left", "right"], chestGrades: [], mobs: ["goblin"] });
@@ -32,7 +32,7 @@
     function validate(block) {
         const errors = [], warnings = [];
         if (!block || typeof block !== "object" || Array.isArray(block)) return { errors: ["JSON은 블록 객체여야 합니다."], warnings };
-        if (block.version !== FORMAT_VERSION && block.version !== "0.1") errors.push("지원하지 않는 JSON 버전입니다.");
+        if (![FORMAT_VERSION,"0.2","0.1"].includes(block.version)) errors.push("지원하지 않는 JSON 버전입니다.");
         if (!positiveInteger(block.world)) errors.push("월드 번호는 1 이상의 정수여야 합니다.");
         if (block.version === "0.1" ? (!positiveInteger(block.blockId) || block.blockId > 999) : !validName(block.blockId)) errors.push("블록 이름이 올바르지 않습니다.");
         if (typeof block.memo !== "string") errors.push("의도 메모는 문자열이어야 합니다.");
@@ -59,6 +59,17 @@
                 else if (!object[field].trim() || object[field] === "undecided") warnings.push(`${label}의 ${labelName}은 미정입니다.`);
             }
         });
+        if (block.wallHitboxes !== undefined) {
+            const seen=new Set();
+            if(!Array.isArray(block.wallHitboxes)) errors.push("벽 히트박스 목록이 올바르지 않습니다.");
+            else for(const box of block.wallHitboxes){
+                const key=`${box?.x},${box?.y}`;
+                if(!box || !Number.isInteger(box.x) || !Number.isInteger(box.y) || !["wall","pillar"].includes(block.tiles?.[box.y]?.[box.x]) || seen.has(key) ||
+                    ![box.left,box.top,box.width,box.height].every(Number.isFinite) || box.left<0 || box.top<0 || box.width<=0 || box.height<=0 || box.left+box.width>1.000001 || box.top+box.height>1.000001)
+                    errors.push("벽 히트박스의 좌표 또는 크기가 올바르지 않습니다.");
+                seen.add(key);
+            }
+        }
         // TODO: 기획 확정 필요 — 출입구 연결·배치 규칙은 여기에서 검증하지 않습니다.
         return { errors, warnings };
     }
@@ -68,7 +79,7 @@
         try { block = JSON.parse(text); } catch { throw new Error("JSON 파일을 읽을 수 없습니다. 형식을 확인해 주세요."); }
         const result = validate(block);
         if (result.errors.length) throw new Error(result.errors.join("\n"));
-        if (block.version === "0.1") { block.version = FORMAT_VERSION; block.blockId = `${String(block.blockId).padStart(3, "0")}b`; }
+        if (block.version === "0.1") { block.version = "0.2"; block.blockId = `${String(block.blockId).padStart(3, "0")}b`; }
         return block;
     }
 
@@ -79,6 +90,7 @@
             next.tiles.some((row, y) => row.some((tile, x) => (x >= width || y >= height) && tile !== "floor"));
         next.tiles = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => block.tiles[y]?.[x] || "floor"));
         next.objects = next.objects.filter(object => object.x < width && object.y < height);
+        if(next.wallHitboxes)next.wallHitboxes=next.wallHitboxes.filter(box=>box.x<width && box.y<height);
         next.size = { width, height };
         return { block: next, clipped };
     }
@@ -111,6 +123,7 @@
         const result = patternCoverage(pattern, block.size.width, block.size.height);
         const next = copy(block);
         for (const { x, y } of result.inside) next.tiles[y][x] = "entrance";
+        if(next.wallHitboxes){const changed=new Set(result.inside.map(({x,y})=>`${x},${y}`));next.wallHitboxes=next.wallHitboxes.filter(box=>!changed.has(`${box.x},${box.y}`));}
         return { block: next, ...result };
     }
 
@@ -140,12 +153,14 @@
         block.tiles.forEach((row,y)=>row.forEach((tile,x)=>{const p=point(x,y);out.tiles[p.y][p.x]=tile;}));
         const directions=kind==="rotate" ? {up:"right",right:"down",down:"left",left:"up"} : {left:"right",right:"left",up:"up",down:"down"};
         out.objects=block.objects.map(object=>{const value={...copy(object),...point(object.x,object.y)};if(value.type==="stairs" && Object.hasOwn(directions,value.direction)) value.direction=directions[value.direction];return value;});
+        if(block.wallHitboxes)out.wallHitboxes=block.wallHitboxes.map(box=>({...copy(box),...point(box.x,box.y),...(kind==="rotate"?{left:1-box.top-box.height,top:box.left,width:box.height,height:box.width}:{left:1-box.left-box.width})}));
         return out;
     }
     function copyRegion(block,a,b) {
         const left=Math.min(a.x,b.x),top=Math.min(a.y,b.y),right=Math.max(a.x,b.x),bottom=Math.max(a.y,b.y);
         return {width:right-left+1,height:bottom-top+1,tiles:block.tiles.slice(top,bottom+1).map(row=>row.slice(left,right+1)),
-            objects:block.objects.filter(o=>o.x>=left && o.x<=right && o.y>=top && o.y<=bottom).map(o=>({...copy(o),x:o.x-left,y:o.y-top}))};
+            objects:block.objects.filter(o=>o.x>=left && o.x<=right && o.y>=top && o.y<=bottom).map(o=>({...copy(o),x:o.x-left,y:o.y-top})),
+            wallHitboxes:(block.wallHitboxes||[]).filter(o=>o.x>=left&&o.x<=right&&o.y>=top&&o.y<=bottom).map(o=>({...copy(o),x:o.x-left,y:o.y-top}))};
     }
     function pasteRegion(block,region,x,y) {
         const out=copy(block), inside=(px,py)=>px>=0 && py>=0 && px<out.size.width && py<out.size.height;
@@ -153,8 +168,11 @@
         for(let ry=0;ry<region.height;ry++) for(let rx=0;rx<region.width;rx++) {
             const px=x+rx,py=y+ry;if(!inside(px,py)){clipped++;continue;}
             out.tiles[py][px]=region.tiles[ry][rx];out.objects=out.objects.filter(o=>o.x!==px || o.y!==py);
+            if(region.tiles[ry][rx]==="pillar")out.version=FORMAT_VERSION;
+            if(out.wallHitboxes)out.wallHitboxes=out.wallHitboxes.filter(o=>o.x!==px||o.y!==py);
         }
         for(const object of region.objects) if(inside(x+object.x,y+object.y)) out.objects.push({...copy(object),x:x+object.x,y:y+object.y});
+        for(const box of region.wallHitboxes||[])if(inside(x+box.x,y+box.y)){out.wallHitboxes ||= [];out.wallHitboxes.push({...copy(box),x:x+box.x,y:y+box.y});out.version=FORMAT_VERSION;}
         return {block:out,clipped};
     }
     global.UTUMapEditorModel = Object.freeze({ FORMAT_VERSION, CONFIG, TILE_TYPES, OBJECT_TYPES, OPTIONS, copy, createBlock, validate, parse, resize, entrancePositions, patternCoverage, applyEntrancePattern, makeObject, filename, validName, line, transform, copyRegion, pasteRegion });

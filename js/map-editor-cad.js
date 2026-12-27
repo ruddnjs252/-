@@ -21,7 +21,7 @@
           <details class="cad-blocks"><summary>열린 블록 · 크기</summary><div id="cadBlockList" class="cad-block-list"></div>
             <div class="cad-size"><input id="cadWidth" type="number" min="1" max="64" aria-label="블록 가로"><span>×</span><input id="cadHeight" type="number" min="1" max="64" aria-label="블록 세로"><button id="cadResize" class="cad-btn" type="button">적용</button></div></details>
         </div>
-        <details class="cad-floating cad-help" open><summary>명령어 예시</summary><p>b 벽 · d 출입구 · t · 타일<br>m 몹 · c 상자 · s 계단<br>n NPC 스폰 · r 부활 스폰 · del 지우기</p><p>명령 입력 후 Enter · 예: c n<br>휠 확대/축소 · 휠 누름 이동<br>Ctrl+C 영역 선택 · Ctrl+V 붙여넣기<br>Esc 선택 취소 · 칸 클릭으로 배치물 관리</p><p>자동 저장은 이 브라우저와 주소에만 유지됩니다. 브라우저 데이터를 지우면 사라지므로 JSON으로도 저장해 주세요.</p></details>
+        <details class="cad-floating cad-help" open><summary>명령어 예시</summary><p>b 벽 · p 기둥 · d 출입구 · t · 타일<br>m 몹 · c 상자 · s 계단<br>n NPC 스폰 · r 부활 스폰 · del 지우기</p><p>명령 입력 후 Enter · 예: c n<br>휠 확대/축소 · 휠 누름 이동<br>Ctrl+C 영역 선택 · Ctrl+V 붙여넣기<br>Esc 선택 취소 · 칸 클릭으로 배치물 관리</p><p>자동 저장은 이 브라우저와 주소에만 유지됩니다. 브라우저 데이터를 지우면 사라지므로 JSON으로도 저장해 주세요.</p></details>
         <div id="cadInspector" class="cad-floating cad-inspector" hidden aria-label="선택한 칸의 배치물"></div>
         <div id="cadValidation" class="cad-floating cad-validation" hidden aria-live="polite"></div>
         <div id="cadCommand" class="cad-floating cad-command" hidden><div id="cadSuggestions" class="cad-suggestions"></div><div class="cad-command-row"><span>›</span><input id="cadCommandInput" class="cad-input" autocomplete="off" spellcheck="false" aria-label="명령어 입력" placeholder="명령어 입력 · Enter 확정"></div></div>
@@ -79,7 +79,7 @@
         el("cadWidth").value=block().size.width;el("cadHeight").value=block().size.height;
         el("cadUndo").disabled=!entry().past.length;el("cadRedo").disabled=!entry().future.length;
     }
-    const tileColors={floor:"#2a3a3d",wall:"#536263",entrance:"#d09a55"};
+    const tileColors={floor:"#2a3a3d",wall:"#536263",pillar:"#79677e",entrance:"#d09a55"};
     const objectColors={stairs:"#9baac0",chest:"#d9a35d",mobSpawn:"#d96c5f",revivalSpawn:"#65c5a2",npcSpawn:"#b6a0dd"};
     const glyphs={stairs:"계",chest:"상",mobSpawn:"몹",revivalSpawn:"부",npcSpawn:"N"};
     function prepareCanvas(target,context) {
@@ -93,6 +93,7 @@
         ctx.fillStyle="#111b20";ctx.fillRect(0,0,dim.width,dim.height);
         ctx.save();ctx.translate(v.x,v.y);ctx.scale(v.scale,v.scale);
         b.tiles.forEach((row,y)=>row.forEach((tile,x)=>{ctx.fillStyle=tileColors[tile]||tileColors.floor;ctx.fillRect(x,y,1,1);ctx.strokeStyle="#8ca79b55";ctx.lineWidth=1/v.scale;ctx.strokeRect(x,y,1,1);}));
+        for(const wall of UTUWall.buildBlock(b,1)){const h=wall.hit;ctx.fillStyle="#e68a5860";ctx.fillRect(h.x,h.y,h.w,h.h);ctx.strokeStyle="#ffbd82";ctx.lineWidth=1/v.scale;ctx.strokeRect(h.x,h.y,h.w,h.h);}
         for(const o of b.objects){ctx.fillStyle=objectColors[o.type]||"#ddd";ctx.fillRect(o.x+.18,o.y+.18,.64,.64);ctx.fillStyle="#172225";ctx.font="bold .46px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(glyphs[o.type]||"?",o.x+.5,o.y+.52);}
         const rect=(a,z,color)=>{ctx.strokeStyle=color;ctx.lineWidth=2/v.scale;ctx.strokeRect(Math.min(a.x,z.x),Math.min(a.y,z.y),Math.abs(a.x-z.x)+1,Math.abs(a.y-z.y)+1);};
         if(state.selection)rect(state.selection.a,state.selection.b,"#80d5ff");
@@ -102,7 +103,7 @@
             ctx.fillStyle="#f8e7a370";const w=state.paste?state.clipboard.width:1,h=state.paste?state.clipboard.height:1;ctx.fillRect(state.hover.x,state.hover.y,w,h);
             ctx.strokeStyle="#fff1b6";ctx.lineWidth=2/v.scale;ctx.strokeRect(state.hover.x,state.hover.y,w,h);
             if(state.paste){for(let y=0;y<state.clipboard.height;y++)for(let x=0;x<state.clipboard.width;x++){ctx.fillStyle=(tileColors[state.clipboard.tiles[y][x]]||tileColors.floor)+"aa";ctx.fillRect(state.hover.x+x,state.hover.y+y,1,1);}for(const o of state.clipboard.objects){ctx.fillStyle=objectColors[o.type]||"#ddd";ctx.fillRect(state.hover.x+o.x+.25,state.hover.y+o.y+.25,.5,.5);}}
-            else {ctx.fillStyle="#fff";ctx.font="bold .42px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(({wall:"벽",entrance:"출",floor:"타",erase:"×",...glyphs})[state.tool]||"",state.hover.x+.5,state.hover.y+.5);}
+            else {ctx.fillStyle="#fff";ctx.font="bold .42px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(({wall:"벽",pillar:"기",entrance:"출",floor:"타",erase:"×",...glyphs})[state.tool]||"",state.hover.x+.5,state.hover.y+.5);}
         }
         ctx.restore();drawMini();
     }
@@ -119,8 +120,19 @@
         if(!point)return;
         if(point.x>=block().size.width||point.y>=block().size.height){state.inspected=null;root.hidden=true;return;}
         const title=document.createElement("strong");title.textContent=`선택한 칸 ${point.x}, ${point.y}`;root.appendChild(title);
+        const tile=block().tiles[point.y][point.x];
+        if(UTUWall.isWall(tile)){
+            const box=(block().wallHitboxes||[]).find(value=>value.x===point.x&&value.y===point.y)||UTU_WALL_CONFIG.defaultBox;
+            const row=document.createElement("div");row.className="cad-inspector-row";
+            const label=document.createElement("strong");label.textContent=`${tile==="pillar"?"기둥":"벽"} 히트박스 (%)`;row.appendChild(label);
+            const width=document.createElement("input"),height=document.createElement("input");
+            for(const [input,name,value] of [[width,"히트박스 가로",box.width],[height,"히트박스 세로",box.height]]){input.type="number";input.min="1";input.max="100";input.step="1";input.value=String(Math.round(value*100));input.setAttribute("aria-label",name);row.appendChild(input);}
+            const apply=document.createElement("button");apply.type="button";apply.className="cad-btn";apply.textContent="히트박스 적용";
+            apply.addEventListener("click",()=>{const w=Number(width.value),h=Number(height.value);if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||w>100||h<1||h>100){status("히트박스 크기는 1~100%로 입력하세요.",true);return;}
+                change(next=>{next.version=M.FORMAT_VERSION;next.wallHitboxes=(next.wallHitboxes||[]).filter(value=>value.x!==point.x||value.y!==point.y);next.wallHitboxes.push({x:point.x,y:point.y,left:(1-w/100)/2,top:1-h/100,width:w/100,height:h/100});});status("히트박스를 변경했습니다. 가로 중앙·아래쪽 기준입니다.");});row.appendChild(apply);root.appendChild(row);
+        }
         const items=block().objects.map((value,index)=>({value,index})).filter(({value})=>value.x===point.x&&value.y===point.y);
-        if(!items.length){const note=document.createElement("p");note.className="cad-inspector-note";note.textContent="배치물이 없습니다.";root.appendChild(note);return;}
+        if(!items.length){if(!UTUWall.isWall(tile)){const note=document.createElement("p");note.className="cad-inspector-note";note.textContent="배치물이 없습니다.";root.appendChild(note);}return;}
         const names={stairs:"계단",chest:"파밍 상자",mobSpawn:"몹 스폰",revivalSpawn:"부활 스폰",npcSpawn:"NPC 스폰"};
         for(const {value,index} of items){
             const row=document.createElement("div");row.className="cad-inspector-row";const heading=document.createElement("strong");heading.textContent=names[value.type];row.appendChild(heading);
@@ -134,8 +146,8 @@
     function render(){if(!block())return;renderBlocks();renderInspector();draw();}
     function fit(){if(!block())return;const r=canvas.getBoundingClientRect(),b=block(),margin=70;state.view.scale=Math.max(4,Math.min(80,(r.width-margin*2)/b.size.width,(r.height-margin*2)/b.size.height));state.view.x=(r.width-b.size.width*state.view.scale)/2;state.view.y=(r.height-b.size.height*state.view.scale)/2;draw();}
     function cellAt(event,clamp=false){const r=canvas.getBoundingClientRect(),v=state.view,b=block();let x=Math.floor((event.clientX-r.left-v.x)/v.scale),y=Math.floor((event.clientY-r.top-v.y)/v.scale);if(clamp){x=Math.max(0,Math.min(b.size.width-1,x));y=Math.max(0,Math.min(b.size.height-1,y));}return x>=0&&y>=0&&x<b.size.width&&y<b.size.height?{x,y}:null;}
-    const commands={b:["wall","벽"],m:["mobSpawn","몹 스폰"],c:["chest","파밍 상자"],s:["stairs","계단"],d:["entrance","출입구"],n:["npcSpawn","NPC 스폰"],r:["revivalSpawn","부활 스폰"],t:["floor","타일"],del:["erase","지우기"]};
-    const prefixFor={wall:"b",mobSpawn:"m",chest:"c",stairs:"s",entrance:"d",npcSpawn:"n",revivalSpawn:"r",floor:"t",erase:"del"};
+    const commands={b:["wall","벽"],p:["pillar","기둥"],m:["mobSpawn","몹 스폰"],c:["chest","파밍 상자"],s:["stairs","계단"],d:["entrance","출입구"],n:["npcSpawn","NPC 스폰"],r:["revivalSpawn","부활 스폰"],t:["floor","타일"],del:["erase","지우기"]};
+    const prefixFor={wall:"b",pillar:"p",mobSpawn:"m",chest:"c",stairs:"s",entrance:"d",npcSpawn:"n",revivalSpawn:"r",floor:"t",erase:"del"};
     const suggestions={c:[["c n","노멀 상자 (임시 예시)"],["c undecided","상자 등급 미정"]],m:[["m goblin","고블린"],["m undecided","몹 종류 미정"]],s:[["s up","위"],["s right","오른쪽"],["s down","아래"],["s left","왼쪽"],["s undecided","방향 미정"]]};
     function commandText(){return el("cadCommandInput").value.trim().toLowerCase().replace(/^\//,"").trim();}
     function updateSuggestions(){
@@ -168,8 +180,8 @@
     function paint(cells){
         const tool=state.tool,options=M.copy(state.options);
         change(next=>{for(const p of cells){
-            if(tool==="wall" || tool==="entrance" || tool==="floor")next.tiles[p.y][p.x]=tool;
-            else if(tool==="erase"){next.tiles[p.y][p.x]="floor";next.objects=next.objects.filter(o=>o.x!==p.x || o.y!==p.y);}
+            if(tool==="wall" || tool==="pillar" || tool==="entrance" || tool==="floor"){if(next.tiles[p.y][p.x]!==tool&&next.wallHitboxes)next.wallHitboxes=next.wallHitboxes.filter(o=>o.x!==p.x||o.y!==p.y);next.tiles[p.y][p.x]=tool;if(tool==="pillar")next.version=M.FORMAT_VERSION;}
+            else if(tool==="erase"){next.tiles[p.y][p.x]="floor";next.objects=next.objects.filter(o=>o.x!==p.x || o.y!==p.y);if(next.wallHitboxes)next.wallHitboxes=next.wallHitboxes.filter(o=>o.x!==p.x||o.y!==p.y);}
             else if(M.OBJECT_TYPES.includes(tool)){const object=M.makeObject(tool,p.x,p.y,options),index=next.objects.findIndex(o=>o.type===tool&&o.x===p.x&&o.y===p.y);if(index<0)next.objects.push(object);else next.objects[index]=object;}
         }});
         if(state.autosaveOK)status(`${cells.length}칸을 적용했습니다.`);

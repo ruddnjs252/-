@@ -57,10 +57,13 @@ export async function checkCadEditor({send,evaluate,until,navigate,url,downloadD
     assert.equal(await evaluate(`document.getElementById('cadCommand').hidden`),true,'엄지 버튼으로 명령 확정');assert.equal(await evaluate('location.href'),beforeUrl);
     await send('Input.dispatchMouseEvent',{type:'mousePressed',...thumb,button:'forward',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',...thumb,button:'forward',clickCount:1});
     assert.equal(await evaluate(`document.getElementById('cadCommand').hidden`),false,'앞으로 버튼으로 명령창 열기');assert.equal(await evaluate('location.href'),beforeUrl);await press('Escape','Escape');
+    await command('p');await cell(12,12);await press('Escape','Escape');await cell(12,12);
+    await evaluate(`document.querySelector('[aria-label="히트박스 가로"]').value='70';document.querySelector('[aria-label="히트박스 세로"]').value='40'`);await click('#cadInspector button');
+    assert.equal((await current()).tiles[12][12],'pillar');assert.equal((await current()).wallHitboxes[0].width,0.7);
     await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});await click('#cadSave');
     await evaluate(`document.getElementById('cadWorld').value='2';document.getElementById('cadBlockName').value='demo-001b';document.getElementById('cadMemo').value='입구 시험 메모'`);await click('#cadSaveConfirm');
     const downloaded=path.join(downloadDir,'2w-demo-001b.json');for(let i=0;i<100&&!fs.existsSync(downloaded);i++)await new Promise(resolve=>setTimeout(resolve,50));assert.ok(fs.existsSync(downloaded));
-    const saved=JSON.parse(fs.readFileSync(downloaded,'utf8'));assert.deepEqual(saved,await current());assert.equal(saved.memo,'입구 시험 메모');
+    const saved=JSON.parse(fs.readFileSync(downloaded,'utf8'));assert.deepEqual(saved,await current());assert.equal(saved.memo,'입구 시험 메모');assert.equal(saved.tiles[12][12],'pillar');assert.equal(saved.wallHitboxes[0].height,0.4);
     await click('#cadNew');assert.equal((await current()).tiles.flat().filter(t=>t==='entrance').length,8,'새 블록 기본형');
     await click('.cad-blocks summary');await click('#cadBlockList button:first-child');assert.deepEqual(await current(),saved,'새 블록 생성 전 작업 보존');
     await navigate(url);await until(`typeof introMusic !== 'undefined'`);await enter();assert.deepEqual(await current(),saved,'새로고침 후 자동 저장 복원');

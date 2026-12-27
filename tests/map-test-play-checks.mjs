@@ -25,6 +25,11 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await command('s right');await cell(10,10);
     await command('n');await cell(11,10);
     await command('b');await cell(6,4);
+    await command('p');await cell(10,4);await press('Escape','Escape');await cell(10,4);
+    await evaluate(`document.querySelector('[aria-label="히트박스 가로"]').value='70';document.querySelector('[aria-label="히트박스 세로"]').value='40'`);
+    await click('#cadInspector button');
+    assert.equal((await current()).tiles[4][10],'pillar','p 기둥 배치');
+    assert.deepEqual((await current()).wallHitboxes[0],{x:10,y:4,left:0.15000000000000002,top:0.6,width:0.7,height:0.4},'기둥 히트박스 설정');
     await press('Escape','Escape');await cell(9,10);
     await evaluate(`document.querySelector('#cadInspector input[aria-label="파밍 상자 옵션"]').value='아직 적용하지 않은 입력';document.getElementById('cadWidth').value='17'`);
     const saved=await current(),view=await evaluate('UTUMapEditor.getView()');
@@ -40,6 +45,14 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('getCurrentLootChests().length'),0,'표시용 상자는 실제 파밍 상자로 취급하지 않음');
     assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI})`),{scale:1,vision:false,ai:true},'테스트 설정 기본값');
     const baseSize=await evaluate(`({width:mapTestState.baseWidth,height:mapTestState.baseHeight})`);
+    assert.deepEqual(await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='10,4');return {type:w.type,hit:w.hit}})()`),{type:'pillar',hit:{x:649.6,y:294.4,w:44.8,h:25.6}},'기둥 설정이 테스트 맵에 적용');
+    const visual=await evaluate(`(()=>{const wall=mapTestState.walls.find(w=>w.id==='6,4'),x=wall.visual.x+32,y=wall.visual.y+8,r=UTU_WALL_CONFIG.revealRadius;
+        const before=UTUWall.revealInfo([wall],x,wall.visual.y-1,r),inside=UTUWall.revealInfo([wall],x,y,r),clamped=UTUWall.revealInfo([wall],x,wall.hit.y-1,r);
+        player.x=x;player.y=y;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.drawForeground(ctx,[wall],x,y,1,i*100);gameLoop();
+        return {before,inside,clamped,collision:checkObstacleCollision(x-player.width/2,y-player.height/2)}})()`);
+    assert.equal(visual.before,null,'벽 뒤 진입 전에는 소멸하지 않음');assert.equal(visual.inside.y,4*64+8);assert.equal(visual.clamped.y+24,4*64+32);assert.equal(visual.collision,false,'벽 뒤 그림 위에 설 수 있음');
+    if(capture)await capture('map-test-wall-reveal');
+    await evaluate('UTUWall.reset();player.x=288;player.y=288;keys={}');
     assert.match(await evaluate(`document.getElementById('mapTestRatio').textContent`),/높이 46 \/ 타일 64 · 타일 높이의 72%/);
     await click('#mapTestAI');assert.equal(await evaluate(`document.getElementById('mapTestAI').getAttribute('aria-pressed')`),'false');
     const setSize=percent=>evaluate(`(()=>{const s=document.getElementById('mapTestSize');s.value='${percent}';s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
@@ -58,8 +71,8 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/겹쳐/);await evaluate(`player.x=288;player.y=288;player.moveDirX=1;player.moveDirY=0;player.lockedTarget=null;attackTimer=0;keys={}`);
     await click('#mapTestVision');assert.equal(await evaluate(`document.getElementById('mapTestVision').getAttribute('aria-pressed')`),'true');
     assert.deepEqual(await evaluate(`(()=>{const x=player.x,y=player.y,r=80;return {ahead:isInsidePlayerVision(x+50,y,x,y),behind:isInsidePlayerVision(x-50,y,x,y),inside:isInsidePlayerVision(x+Math.cos(Math.PI/6-0.08)*r,y+Math.sin(Math.PI/6-0.08)*r,x,y),outside:isInsidePlayerVision(x+Math.cos(Math.PI/6+0.08)*r,y+Math.sin(Math.PI/6+0.08)*r,x,y),wall:isInsidePlayerVision(x+200,y,x,y)}})()`),{ahead:true,behind:false,inside:true,outside:false,wall:false},'60도와 벽 가림 판정');
-    assert.deepEqual(await evaluate(`(()=>{const x=player.x,y=player.y;return [isMonsterVisibleToPlayer({x:x+70,y,size:30},x,y),isMonsterVisibleToPlayer({x:x-100,y,size:30},x,y),isMonsterVisibleToPlayer({x:x+200,y,size:30},x,y)]})()`),[true,false,false],'시야 밖·벽 뒤 몬스터 타깃 판정');
-    const targetCheck=await evaluate(`(()=>{const list=getCombatEnemies(),saved=list.map(g=>({x:g.x,y:g.y}));try{list[0].x=player.x-100;list[0].y=player.y;list[1].x=player.x+200;list[1].y=player.y;player.lockedTarget=null;return selectClosestMonsterTarget()}finally{list.forEach((g,i)=>Object.assign(g,saved[i]));player.lockedTarget=null}})()`);
+    assert.deepEqual(await evaluate(`(()=>{const x=player.x,y=player.y;return [isMonsterVisibleToPlayer({x:x+70,y,size:30},x,y),isMonsterVisibleToPlayer({x:x-100,y,size:30},x,y),isMonsterVisibleToPlayer({x:x+200,y:y+20,size:30},x,y)]})()`),[true,false,false],'시야 밖·벽 뒤 몬스터 타깃 판정');
+    const targetCheck=await evaluate(`(()=>{const list=getCombatEnemies(),saved=list.map(g=>({x:g.x,y:g.y}));try{list[0].x=player.x-100;list[0].y=player.y;list[1].x=player.x+200;list[1].y=player.y+20;player.lockedTarget=null;return selectClosestMonsterTarget()}finally{list.forEach((g,i)=>Object.assign(g,saved[i]));player.lockedTarget=null}})()`);
     assert.equal(targetCheck,false,'시야 밖이나 벽 뒤 몬스터는 우클릭 타깃에서 제외');
     const rayCheck=await evaluate(`(()=>{let maxError=0;for(let i=0;i<720;i++){const angle=(i+0.123)*Math.PI*2/720,dx=Math.cos(angle),dy=Math.sin(angle),radius=600;let expected=radius;for(const wall of mapTestState.visionWalls)expected=Math.min(expected,visionRayWallDistance(player.x,player.y,dx,dy,wall));const actual=mapTestRayWallDistance(player.x,player.y,dx,dy,radius);maxError=Math.max(maxError,Math.abs(actual-expected))}return maxError})()`);
     assert.ok(rayCheck<0.001,`테스트 맵의 광선·벽 판정: ${rayCheck}`);
@@ -81,7 +94,8 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.ok(drawn.goblins>=2,'고블린 스프라이트 렌더링');
     if(capture)await capture('map-test-play');
     if(capture){await evaluate('player.x=10.5*64;player.y=9*64;gameLoop()');await capture('map-test-objects');await evaluate('player.x=288;player.y=288');}
-    assert.equal(await evaluate('checkObstacleCollision(6*64,4*64,30,30)'),true,'벽 충돌');
+    assert.equal(await evaluate('checkObstacleCollision(6*64,4*64,30,30)'),false,'벽 그림 위쪽은 통행 가능');
+    assert.equal(await evaluate('checkObstacleCollision(6*64,4*64+34,30,30)'),true,'벽 아래 히트박스 충돌');
     assert.equal(await evaluate('checkObstacleCollision(8*64+17,0,30,30)'),false,'출입구 칸은 통행 가능');
     assert.equal(await evaluate('checkObstacleCollision(8*64+17,-1,30,30)'),true,'블록 밖은 통과 불가');
     const start=await evaluate('({x:player.x,y:player.y})');await press('KeyD','d','down');await frames(30);await press('KeyD','d','up');
@@ -110,7 +124,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('JSON.stringify(MAP_DATA.dungeon)'),await evaluate('window.__mapTestDungeon'),'던전 원본 보존');
     assert.equal(await evaluate('JSON.stringify(MAP_DATA)'),await evaluate('window.__mapTestAllMaps'),'모든 기존 맵 데이터 보존');
     assert.equal(await evaluate(`localStorage.getItem('utu-map-editor-entrance-patterns-v1')`),'기존 패턴 그대로');
-    await click('#cadUndo');assert.equal((await current()).tiles[4][6],'floor','복귀 후 되돌리기 기록 보존');await click('#cadRedo');assert.deepEqual(await current(),saved,'복귀 후 다시하기 기록 보존');
+    await click('#cadUndo');assert.equal((await current()).tiles[4][10],'pillar');assert.equal((await current()).wallHitboxes?.length||0,0,'복귀 후 히트박스 되돌리기 기록 보존');await click('#cadRedo');assert.deepEqual(await current(),saved,'복귀 후 다시하기 기록 보존');
     await click('#cadNew');await click('#cadTestPlay');assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/바닥에서 시작/,'부활 스폰이 없으면 안전한 바닥 선택');
     assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI})`),{scale:1,vision:false,ai:true},'다시 들어오면 테스트 기본값으로 초기화');
     assert.deepEqual(await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>getComputedStyle(layer).display)`),['none','none','none'],'재진입해도 게임 위 인트로 레이어 숨김');
@@ -131,7 +145,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     const large={version:'0.2',world:1,blockId:'large',memo:'',size:{width:64,height:64},tiles:Array.from({length:64},()=>Array(64).fill('floor')),objects:[{type:'revivalSpawn',x:50,y:50}]};
     await importBlock('large.json',large);await click('#cadTestPlay');assert.equal(await evaluate('player.x'),3232);
     await press('KeyD','d','down');await frames(2);await press('KeyD','d','up');assert.ok((await evaluate('player.x'))>3232,'3000을 넘는 큰 블록에서도 이동');
-    await evaluate(`for(let y=0;y<64;y++)for(let x=0;x<64;x++)mapTestState.block.tiles[y][x]=(x+y)%2?'wall':'floor';mapTestState.visionWalls=buildMapTestVisionWalls(mapTestState.block);mapTestState.visionCache=null`);
+    await evaluate(`for(let y=0;y<64;y++)for(let x=0;x<64;x++)mapTestState.block.tiles[y][x]=(x+y)%2?'wall':'floor';mapTestState.visionWalls=buildMapTestVisionWalls(mapTestState.block);mapTestState.visionCells=buildMapTestVisionCells(mapTestState.block);mapTestState.visionCache=null`);
     await click('#mapTestVision');
     const stress=await evaluate(`(()=>{const start=performance.now(),near=getVisionWalls().length,total=mapTestState.visionWalls.length;gameLoop();return {elapsed:performance.now()-start,near,total}})()`);
     assert.ok(stress.near<stress.total&&stress.total>1000,'큰 맵에서는 주변 벽만 시야 계산에 사용');assert.ok(stress.elapsed<5000,`대형 맵 시야 처리가 끝나야 함: ${stress.elapsed}ms`);

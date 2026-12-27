@@ -244,7 +244,10 @@
                     nextY = Math.max(playerRadiusY, Math.min(nextY, activeBounds.height - playerRadiusY));
 
                     if (checkObstacleCollision(nextX - playerRadius, nextY - playerRadiusY)) {
-                        nextX = player.x; nextY = player.y;
+                        if ((currentMap === "dungeon" || (typeof isMapTestPlay === "function" && isMapTestPlay())) && typeof UTUWall !== "undefined") {
+                            const moved=UTUWall.move(getActiveWallGeometry(),player.x,player.y,nextX-player.x,nextY-player.y,player.width,player.height,checkObstacleCollision);
+                            nextX=moved.x;nextY=moved.y;
+                        } else { nextX = player.x; nextY = player.y; }
                     }
 
                     if (!isSprinting && player.currentStamina < player.maxStamina) {
@@ -447,15 +450,7 @@
             // 던전 맵 오브젝트 (미로 벽, 보물 상자, 포탈, 다수 고블린)
             else if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
                 // 1. 던전 임시 미로 벽 렌더링
-                if (Array.isArray(MAP_DATA.dungeon.walls)) {
-                    MAP_DATA.dungeon.walls.forEach(w => {
-                        ctx.fillStyle = "#272a36";
-                        ctx.fillRect(w.x, w.y, w.w, w.h);
-                        ctx.strokeStyle = "#495066";
-                        ctx.lineWidth = 2;
-                        ctx.strokeRect(w.x, w.y, w.w, w.h);
-                    });
-                }
+                for(const wall of getDungeonWallGeometry())UTUWall.drawWall(ctx,wall);
 
                 // 2. 던전 귀환 포탈 렌더링
                 if (MAP_DATA.dungeon.portal) {
@@ -985,6 +980,10 @@
                 if (!weaponBehindPlayer) {
                     withPlayerBodyTransform(ctx, pCenterX, pCenterY, playerPose, renderEquippedWeapon);
                 }
+            }
+
+            if(gameState === "playing" && (currentMap === "dungeon" || (typeof isMapTestPlay === "function" && isMapTestPlay()))) {
+                UTUWall.drawForeground(ctx,getActiveWallGeometry(),pCenterX,pCenterY,characterScale,performance.now());
             }
 
             // ★ [던전 60도 부채꼴 시야각 제한 및 암흑 마스킹 효과 (투명도 부여: 0.75)]

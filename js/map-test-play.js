@@ -1,34 +1,29 @@
 // 맵제작툴의 블록 복사본을 게임 루프에서 독립적으로 시험합니다.
 const MAP_TEST_TILE_SIZE = 64;
 const mapTestState = { active: false, block: null, width: 0, height: 0, spawn: null, goblins: [], snapshot: null,
-    characterScale: 1, baseWidth: 30, baseHeight: 30, vision: false, monsterAI: true, visionWalls: [], visionCache: null };
+    characterScale: 1, baseWidth: 30, baseHeight: 30, vision: false, monsterAI: true, walls: [], visionWalls: [], visionCells: new Map(), visionCache: null };
 function isMapTestPlay() { return mapTestState.active && currentMap === "mapTest"; }
 function getMapTestCharacterScale() { return isMapTestPlay() ? mapTestState.characterScale : 1; }
 function getActiveWorldBounds() {
     return isMapTestPlay() ? { width: mapTestState.width, height: mapTestState.height } : { width: WORLD_WIDTH, height: WORLD_HEIGHT };
 }
 function mapTestCollision(x, y, width, height) {
-    const map=mapTestState.block, size=MAP_TEST_TILE_SIZE;
+    const map=mapTestState.block;
     if(!map || x<0 || y<0 || x+width>mapTestState.width || y+height>mapTestState.height) return true;
-    const left=Math.floor(x/size),right=Math.floor((x+width-0.0001)/size),top=Math.floor(y/size),bottom=Math.floor((y+height-0.0001)/size);
-    for(let ty=top;ty<=bottom;ty++)for(let tx=left;tx<=right;tx++)if(map.tiles[ty]?.[tx]==="wall")return true;
-    return false;
+    return UTUWall.collides(mapTestState.walls,{x,y,w:width,h:height});
 }
 // 연속된 벽을 합쳐 시야 계산에 사용하는 모서리 수를 줄입니다.
 function buildMapTestVisionWalls(block) {
-    const walls=[],previous=new Map(),size=MAP_TEST_TILE_SIZE;
-    for(let y=0;y<block.size.height;y++){
-        const current=new Map();
-        for(let x=0;x<block.size.width;){
-            if(block.tiles[y][x]!=="wall"){x++;continue;}
-            const start=x;while(x<block.size.width&&block.tiles[y][x]==="wall")x++;
-            const key=`${start}:${x-start}`,existing=previous.get(key);
-            if(existing)existing.h+=size;else walls.push({x:start*size,y:y*size,w:(x-start)*size,h:size});
-            current.set(key,existing||walls[walls.length-1]);
-        }
-        previous.clear();for(const [key,value] of current)previous.set(key,value);
+    const result=[];
+    for(const wall of UTUWall.buildBlock(block)){
+        const h=wall.hit,last=result[result.length-1];
+        if(last&&last.y===h.y&&last.h===h.h&&Math.abs(last.x+last.w-h.x)<0.001)last.w+=h.w;
+        else result.push({...h});
     }
-    return walls;
+    return result;
+}
+function buildMapTestVisionCells(block) {
+    return new Map(UTUWall.buildBlock(block).map(wall=>[wall.id,wall.hit]));
 }
 function getMapTestVisionWalls(radius) {
     if(!isMapTestPlay()||!mapTestState.vision)return [];
@@ -37,35 +32,34 @@ function getMapTestVisionWalls(radius) {
     const walls=mapTestState.visionWalls.filter(w=>w.x<=x+radius&&w.x+w.w>=x-radius&&w.y<=y+radius&&w.y+w.h>=y-radius);
     mapTestState.visionCache={x,y,radius,walls};return walls;
 }
-// 타일 경계를 따라 광선을 따라가 벽까지의 거리를 구합니다.
+// 시야도 실제 벽 히트박스를 사용해 벽 그림 위에 섰을 때 검게 막히지 않습니다.
 function mapTestRayWallDistance(x,y,dx,dy,limit) {
-    const block=mapTestState.block,size=MAP_TEST_TILE_SIZE;
+    const block=mapTestState.block,size=MAP_TEST_TILE_SIZE,cells=mapTestState.visionCells;
     if(!block||limit<=0)return limit;
     let tx=Math.floor(x/size),ty=Math.floor(y/size);
-    const wall=(px,py)=>px>=0&&py>=0&&px<block.size.width&&py<block.size.height&&block.tiles[py][px]==="wall";
-    if(wall(tx,ty))return 0;
     const sx=Math.sign(dx),sy=Math.sign(dy),stepX=sx?size/Math.abs(dx):Infinity,stepY=sy?size/Math.abs(dy):Infinity;
     let nextX=sx>0?((tx+1)*size-x)/dx:sx<0?(tx*size-x)/dx:Infinity;
     let nextY=sy>0?((ty+1)*size-y)/dy:sy<0?(ty*size-y)/dy:Infinity;
-    while(true){
-        const distance=Math.min(nextX,nextY);if(!Number.isFinite(distance)||distance>limit)return limit;
+    const hit=(px,py)=>{const wall=cells.get(`${px},${py}`);return wall?visionRayWallDistance(x,y,dx,dy,wall):Infinity;};
+    while(tx>=0&&ty>=0&&tx<block.size.width&&ty<block.size.height){
+        const end=Math.min(nextX,nextY,limit),distance=hit(tx,ty);
+        if(distance<=end+0.000001)return Math.max(0,distance);
+        if(end>=limit||!Number.isFinite(end))return limit;
         if(Math.abs(nextX-nextY)<1e-9){
-            if(wall(tx+sx,ty)||wall(tx,ty+sy))return Math.max(0,distance);
+            const corner=Math.min(hit(tx+sx,ty),hit(tx,ty+sy));if(corner<=end+0.000001)return Math.max(0,corner);
             tx+=sx;ty+=sy;nextX+=stepX;nextY+=stepY;
         }else if(nextX<nextY){tx+=sx;nextX+=stepX;}else{ty+=sy;nextY+=stepY;}
-        if(wall(tx,ty))return Math.max(0,distance);
-        if(tx<0||ty<0||tx>=block.size.width||ty>=block.size.height)return limit;
     }
+    return limit;
 }
 function createMapTestData(source,playerWidth,playerHeight) {
     const model=window.UTUMapEditorModel,block=model.copy(source),validation=model.validate(block);
     if(validation.errors.length)throw new Error(`블록을 확인해 주세요: ${validation.errors.join(" / ")}`);
-    const size=MAP_TEST_TILE_SIZE,width=block.size.width*size,height=block.size.height*size;
+    const size=MAP_TEST_TILE_SIZE,width=block.size.width*size,height=block.size.height*size,walls=UTUWall.buildBlock(block);
     const fits=(x,y)=>{
         const left=x-playerWidth/2,top=y-playerHeight/2,right=left+playerWidth,bottom=top+playerHeight;
         if(left<0||top<0||right>width||bottom>height)return false;
-        for(let ty=Math.floor(top/size);ty<=Math.floor((bottom-0.0001)/size);ty++)for(let tx=Math.floor(left/size);tx<=Math.floor((right-0.0001)/size);tx++)if(block.tiles[ty]?.[tx]==="wall")return false;
-        return true;
+        return !UTUWall.collides(walls,{x:left,y:top,w:playerWidth,h:playerHeight});
     };
     const position=o=>({x:(o.x+0.5)*size,y:(o.y+0.5)*size});
     const respawns=block.objects.filter(o=>o.type==="revivalSpawn").map(position);
@@ -83,14 +77,15 @@ function createMapTestData(source,playerWidth,playerHeight) {
         id:`map-test-goblin-${index}`, ...position(o), size:30, hp:HEALTH_RULES.goblinHearts*2, maxHp:HEALTH_RULES.goblinHearts*2,
         name:o.mob==="goblin"?"고블린":"고블린 (임시)",speed:0.65,damage:attackToHealthDamage(HEALTH_RULES.goblinAttack),expReward:0,active:true,testMap:true
     }));
-    const overlapping=block.objects.filter(o=>o.type==="mobSpawn"&&block.tiles[o.y]?.[o.x]==="wall").length;
-    return {block,width,height,spawn,goblins,fallback,overlapping,visionWalls:buildMapTestVisionWalls(block)};
+    const overlapping=block.objects.filter(o=>o.type==="mobSpawn"&&UTUWall.isWall(block.tiles[o.y]?.[o.x])).length;
+    return {block,width,height,spawn,goblins,fallback,overlapping,walls,visionWalls:buildMapTestVisionWalls(block),visionCells:buildMapTestVisionCells(block)};
 }
 const mapTestToolbar=document.createElement("div");
 mapTestToolbar.id="mapTestToolbar";mapTestToolbar.hidden=true;
 mapTestToolbar.innerHTML=`<div class="map-test-heading"><span id="mapTestMessage">테스트 플레이</span><button id="mapTestReturn" type="button">맵제작툴로 돌아가기</button></div>
     <div class="map-test-controls"><label for="mapTestSize">캐릭터 크기 <output id="mapTestSizeValue">100%</output><input id="mapTestSize" type="range" min="50" max="200" step="10" value="100"></label>
-    <button id="mapTestVision" type="button" aria-pressed="false">60도 시야: 끔</button><button id="mapTestAI" type="button" aria-pressed="true">몹 AI: 켬</button></div>
+    <button id="mapTestVision" type="button" aria-pressed="false">60도 시야: 끔</button><button id="mapTestAI" type="button" aria-pressed="true">몹 AI: 켬</button>
+    <label for="mapTestFade">벽 소멸 속도 <output id="mapTestFadeValue">1.0배</output><input id="mapTestFade" type="range" min="0.2" max="3" step="0.1" value="1"></label></div>
     <div id="mapTestRatio" class="map-test-ratio"></div>`;
 document.body.appendChild(mapTestToolbar);
 function setMapTestMessage(message) { document.getElementById("mapTestMessage").textContent=message; }
@@ -116,6 +111,8 @@ function setMapTestCharacterSize(percent) {
 }
 document.getElementById("mapTestSize").addEventListener("input",event=>setMapTestCharacterSize(Number(event.currentTarget.value)));
 document.getElementById("mapTestSize").addEventListener("keydown",event=>{if(event.key.startsWith("Arrow"))event.stopPropagation();});
+document.getElementById("mapTestFade").addEventListener("input",event=>{const speed=Number(event.currentTarget.value);UTUWall.setSpeed(speed);document.getElementById("mapTestFadeValue").textContent=`${speed.toFixed(1)}배`;});
+document.getElementById("mapTestFade").addEventListener("keydown",event=>{if(event.key.startsWith("Arrow"))event.stopPropagation();});
 document.getElementById("mapTestVision").addEventListener("click",()=>{
     if(!isMapTestPlay())return;mapTestState.vision=!mapTestState.vision;mapTestState.visionCache=null;
     if(mapTestState.vision&&player.lockedTarget&&typeof isMonsterVisibleToPlayer==="function"&&!isMonsterVisibleToPlayer(player.lockedTarget,player.x,player.y))player.lockedTarget=null;
@@ -135,7 +132,8 @@ function startMapTestPlay(source) {
         sandbox=structuredClone(original);
     } catch(error) { return {ok:false,message:error.message||"테스트 맵을 만들지 못했습니다."}; }
     mapTestState.snapshot=original;mapTestState.block=data.block;mapTestState.width=data.width;mapTestState.height=data.height;mapTestState.spawn=data.spawn;mapTestState.goblins=data.goblins;
-    mapTestState.visionWalls=data.visionWalls;mapTestState.visionCache=null;mapTestState.characterScale=1;mapTestState.baseWidth=sandbox.player.width;mapTestState.baseHeight=sandbox.player.height;mapTestState.vision=false;mapTestState.monsterAI=true;
+    mapTestState.walls=data.walls;mapTestState.visionWalls=data.visionWalls;mapTestState.visionCells=data.visionCells;mapTestState.visionCache=null;mapTestState.characterScale=1;mapTestState.baseWidth=sandbox.player.width;mapTestState.baseHeight=sandbox.player.height;mapTestState.vision=false;mapTestState.monsterAI=true;
+    UTUWall.reset();document.getElementById("mapTestFade").value="1";document.getElementById("mapTestFadeValue").textContent="1.0배";
     player=sandbox.player;myInventoryItems=sandbox.myInventoryItems;window.myInventoryItems=myInventoryItems;personalStorage=sandbox.personalStorage;
     containerMaps=sandbox.containerMaps;gridMap=sandbox.gridMap;storageMap=sandbox.storageMap;quest=sandbox.quest;dolpha=sandbox.dolpha;
     inventory=sandbox.inventory;equipment=sandbox.equipment;totalFreePoints=sandbox.totalFreePoints;tempSelectedJobs=sandbox.tempSelectedJobs;camera=sandbox.camera;
@@ -162,7 +160,7 @@ function exitMapTestPlay() {
     fieldItems=saved.fieldItems;targetedFieldItem=saved.targetedFieldItem;projectiles=saved.projectiles;floatingTexts=saved.floatingTexts;visualEffects=saved.visualEffects;
     camera=saved.camera;cameraZoom=saved.zoom;window.cameraZoom=cameraZoom;currentMap=saved.currentMap;
     inventory=saved.inventory;equipment=saved.equipment;totalFreePoints=saved.totalFreePoints;tempSelectedJobs=saved.tempSelectedJobs;
-    mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.visionWalls=[];mapTestState.visionCache=null;
+    mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;UTUWall.reset();
     keys={};isMenuOpen=false;sysMenuOverlay.style.display="none";document.getElementById("deathUI").style.display="none";
     document.getElementById("vpad-container").style.display=saved.vpadDisplay;mapTestToolbar.hidden=true;gameState="mapEditor";
     mapToolScreen.inert=false;mapToolScreen.setAttribute("aria-hidden","false");mapToolScreen.classList.remove("hidden-screen");
@@ -189,9 +187,10 @@ function drawMapTestWorld(context) {
     context.save();context.fillStyle="#292e30";context.fillRect(0,0,mapTestState.width,mapTestState.height);
     for(let y=0;y<block.size.height;y++)for(let x=0;x<block.size.width;x++){
         const tile=block.tiles[y][x],px=x*size,py=y*size;
-        if(tile==="wall"){context.fillStyle="#272a36";context.fillRect(px,py,size,size);context.strokeStyle="#495066";context.lineWidth=2;context.strokeRect(px+1,py+1,size-2,size-2);}
+        if(UTUWall.isWall(tile)){context.fillStyle="#343b38";context.fillRect(px,py,size,size);}
         else {context.fillStyle=tile==="entrance"?"#83693f":"#343b38";context.fillRect(px,py,size,size);context.strokeStyle="#52605a";context.lineWidth=1;context.strokeRect(px,py,size,size);}
     }
+    for(const wall of mapTestState.walls)UTUWall.drawWall(context,wall);
     context.textAlign="center";context.textBaseline="middle";context.font="bold 11px sans-serif";
     for(const object of block.objects){
         if(object.type==="mobSpawn")continue;

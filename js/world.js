@@ -4,6 +4,17 @@ function checkRectCollision(x1, y1, w1, h1, x2, y2, w2, h2) {
 }
 
 // 플레이어 또는 투사체의 다음 이동 좌표(x, y)에 지형지물(접수원, 포탈, 상자, 던전 미로 벽)이 있는지 검사합니다.
+let dungeonWallSource=null, dungeonWallCache=[];
+function getDungeonWallGeometry() {
+    const source=MAP_DATA.dungeon.walls;
+    if(source!==dungeonWallSource){dungeonWallSource=source;dungeonWallCache=UTUWall.buildDungeon(source||[]);}
+    return dungeonWallCache;
+}
+function getActiveWallGeometry() {
+    if(typeof isMapTestPlay === "function" && isMapTestPlay())return mapTestState.walls;
+    if(currentMap === "dungeon")return getDungeonWallGeometry();
+    return [];
+}
 function checkObstacleCollision(x, y, w, h) {
     const boxW = (typeof w !== "undefined") ? w : (typeof player !== "undefined" ? player.width : 30);
     const boxH = (typeof h !== "undefined") ? h : (typeof player !== "undefined" ? player.height : 30);
@@ -22,6 +33,7 @@ function checkObstacleCollision(x, y, w, h) {
         if (checkRectCollision(x, y, boxW, boxH, por.x, por.y, por.w, por.h)) return true;
         if (checkRectCollision(x, y, boxW, boxH, chs.x, chs.y, chs.w, chs.h)) return true;
     } else if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
+        if(typeof UTUWall !== "undefined") return UTUWall.collides(getDungeonWallGeometry(),{x,y,w:boxW,h:boxH});
         // 던전 귀환 포탈 본체는 장애물로 막지 않고 통과하여 클릭/상호작용 가능
         // 던전 미로 벽돌 충돌 검사
         if (Array.isArray(MAP_DATA.dungeon.walls)) {
