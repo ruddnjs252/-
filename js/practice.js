@@ -279,7 +279,7 @@ function updatePracticeRoom(milliseconds) {
     const monster = MAP_DATA.practice.goblins[0];
     if (!monster?.active) return;
     monster.attackWait = Math.max(0,monster.attackWait-milliseconds);
-    if (Math.hypot(player.x-monster.x,player.y-monster.y)>28) {
+    if (!playerDamageHitboxIntersectsCircle(monster.x,monster.y,monster.size/2)) {
         const target = practiceNextWaypoint(monster);
         const dx=target.x-monster.x, dy=target.y-monster.y, length=Math.hypot(dx,dy);
         if(length>0.001) {

@@ -13,6 +13,15 @@
             if (typeof isMapTestPlay === "function" && isMapTestPlay()) return getMapTestVisionWalls(VISION_DISTANCE);
             return currentMap === "dungeon" ? (MAP_DATA.dungeon.walls || []) : [];
         }
+        // 몸이 벽과 겹치면 시야 광선은 벽을 넘지 않은 발 위치에서 시작한다.
+        function getPlayerVisionOrigin(centerX, centerY, walls = getVisionWalls()) {
+            if (typeof isPlayerFootWallMode === "function" && isPlayerFootWallMode() &&
+                walls.some(wall => centerX >= wall.x && centerX <= wall.x + wall.w && centerY >= wall.y && centerY <= wall.y + wall.h)) {
+                const foot = getPlayerFootHitbox(centerX, centerY);
+                return { x: foot.cx, y: foot.cy };
+            }
+            return { x: centerX, y: centerY };
+        }
         // 광선과 직사각형 벽의 첫 교차 거리를 구한다.
         function visionRayWallDistance(x, y, dx, dy, wall) {
             let near = -Infinity, far = Infinity;
@@ -65,10 +74,13 @@
         function isInsidePlayerVision(x, y, centerX, centerY) {
             const dx = x - centerX, dy = y - centerY;
             const distance = Math.hypot(dx, dy);
-            if (distance > 0) {
+            const origin = getPlayerVisionOrigin(centerX, centerY);
+            const rayX = x - origin.x, rayY = y - origin.y;
+            const rayDistance = Math.hypot(rayX, rayY);
+            if (rayDistance > 0) {
                 const blocked = typeof isMapTestPlay === "function" && isMapTestPlay() && mapTestState.vision
-                    ? mapTestRayWallDistance(centerX, centerY, dx / distance, dy / distance, distance) < distance - 0.001
-                    : getVisionWalls().some(wall => visionRayWallDistance(centerX, centerY, dx / distance, dy / distance, wall) < distance - 0.001);
+                    ? mapTestRayWallDistance(origin.x, origin.y, rayX / rayDistance, rayY / rayDistance, rayDistance) < rayDistance - 0.001
+                    : getVisionWalls().some(wall => visionRayWallDistance(origin.x, origin.y, rayX / rayDistance, rayY / rayDistance, wall) < rayDistance - 0.001);
                 if (blocked) return false;
             }
             const nearRadius = VISION_NEAR_RADIUS * (typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1);
@@ -243,12 +255,12 @@
                     nextX = Math.max(playerRadius, Math.min(nextX, activeBounds.width - playerRadius));
                     nextY = Math.max(playerRadiusY, Math.min(nextY, activeBounds.height - playerRadiusY));
 
-                    if (checkObstacleCollision(nextX - playerRadius, nextY - playerRadiusY)) {
-                        if ((currentMap === "dungeon" || (typeof isMapTestPlay === "function" && isMapTestPlay())) && typeof UTUWall !== "undefined") {
-                            const moved=UTUWall.move(getActiveWallGeometry(),player.x,player.y,nextX-player.x,nextY-player.y,player.width,player.height,checkObstacleCollision);
-                            nextX=moved.x;nextY=moved.y;
-                        } else { nextX = player.x; nextY = player.y; }
-                    }
+                    if (isPlayerFootWallMode()) {
+                        const foot=getPlayerFootHitbox(),offsetY=foot.cy-player.y;
+                        const blocked=(x,y,w,h)=>{const cx=x+w/2,cy=y+h/2-offsetY;return cx<playerRadius||cx>activeBounds.width-playerRadius||cy<playerRadiusY||cy>activeBounds.height-playerRadiusY||checkObstacleCollision(x,y,w,h);};
+                        const moved=UTUWall.move(getActiveWallGeometry(),foot.cx,foot.cy,nextX-player.x,nextY-player.y,foot.w,foot.h,blocked);
+                        nextX=player.x+moved.x-foot.cx;nextY=player.y+moved.y-foot.cy;
+                    } else if (checkObstacleCollision(nextX-playerRadius,nextY-playerRadiusY)) { nextX=player.x;nextY=player.y; }
 
                     if (!isSprinting && player.currentStamina < player.maxStamina) {
                         player.staminaRegenTimer++;
@@ -415,7 +427,8 @@
             const wallScene = gameState === "playing" && (currentMap === "dungeon" || (typeof isMapTestPlay === "function" && isMapTestPlay()));
             const wallScale = typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1;
             const wallBodyY = pCenterY + (PLAYER_FOOT_OFFSET - PLAYER_RENDER_HEIGHT / 2 - getPlayerPose().height) * wallScale;
-            const wallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,performance.now(),wallBodyY,PLAYER_RENDER_HEIGHT,PLAYER_RENDER_HEIGHT) : null;
+            const wallTorso = getPlayerTorsoPoint(pCenterX,pCenterY,wallScale),wallDamage = getPlayerDamageHitbox(pCenterX,pCenterY,wallScale);
+            const wallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,performance.now(),wallBodyY,wallDamage.w/wallScale,wallDamage.h/wallScale,wallTorso) : null;
 
             // === [월드 렌더링 시작 (카메라 줌인 스케일 적용)] ===
             ctx.save();
@@ -482,7 +495,8 @@
                     const dist = Math.hypot(dx, dy);
 
                     if (gameState === "playing" && !isPracticeRoom() && !(typeof isMapTestPlay === "function" && isMapTestPlay() && !mapTestState.monsterAI)) {
-                        if (dist > 22) {
+                        const playerInReach=playerDamageHitboxIntersectsCircle(gob.x,gob.y,gob.size/2);
+                        if (!playerInReach && dist > 0.001) {
                             let nextGx = gob.x + (dx / dist) * gob.speed;
                             let nextGy = gob.y + (dy / dist) * gob.speed;
                             if (typeof checkObstacleCollision === "function") {
@@ -496,7 +510,7 @@
                             } else {
                                 gob.x = nextGx; gob.y = nextGy;
                             }
-                        } else {
+                        } else if (playerInReach) {
                             if (Math.random() < 0.04) { 
                                 const hit = applyPlayerDamage(gob.damage);
                                 addFloatingText(pCenterX, player.y - 10, hit.absorbed ? "방어막" : hit.damage / 2, "red");
@@ -998,7 +1012,8 @@
                 const viewH = canvas.height / curZoom;
                 const pad = 200;
                 const walls = getVisionWalls();
-                const polygon = walls.length ? buildVisionPolygon(pCenterX, pCenterY, walls, Math.hypot(viewW, viewH) + pad * 4) : null;
+                const visionOrigin = getPlayerVisionOrigin(pCenterX, pCenterY, walls);
+                const polygon = walls.length ? buildVisionPolygon(visionOrigin.x, visionOrigin.y, walls, Math.hypot(viewW, viewH) + pad * 4) : null;
                 const fovRadius = VISION_DISTANCE;
                 const fovHalfAngle = VISION_HALF_ANGLE;
                 const curAimAngle = getVisionAimAngle(pCenterX, pCenterY);
@@ -1027,6 +1042,16 @@
                 mask.arc(pCenterX, pCenterY, VISION_NEAR_RADIUS * characterScale, 0, Math.PI * 2);
                 mask.fill();
                 mask.restore();
+                // 벽과 겹친 자기 캐릭터는 시야 가림에 묻히지 않도록 한다.
+                if (visionOrigin.x !== pCenterX || visionOrigin.y !== pCenterY) {
+                    const body = getPlayerDamageHitbox(pCenterX, pCenterY, characterScale);
+                    mask.save();
+                    mask.setTransform(ctx.getTransform());
+                    mask.globalCompositeOperation = "destination-out";
+                    mask.fillStyle = "#000";
+                    mask.fillRect(body.x, body.y, body.w, body.h);
+                    mask.restore();
+                }
                 ctx.save();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);
                 ctx.drawImage(visionMaskCanvas, 0, 0);

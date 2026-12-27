@@ -47,9 +47,9 @@ export async function checkPracticeAirborne({send,evaluate}) {
     await evaluate('isMenuOpen=false');await frames(10,50);await frames(1,25);
     assert.equal((await airState()).landing.airTimeMs,700);
 
-    await setup();await evaluate('player.y=1428;player.moveDirX=0;player.moveDirY=-1');await launch();await frames(7,25);
+    await setup();await evaluate('player.y=1394;player.moveDirX=0;player.moveDirY=-1');await launch();await frames(7,25);
     assert.equal(await evaluate('player.jump.blocked'),true);
-    assert.equal(await evaluate('player.y'),1428);
+    assert.equal(await evaluate('player.y'),1394);
     assert.equal(await evaluate('isPlayerAirborne()'),true,'벽에 전진이 막혀도 공중 유지');
     assert.equal(await evaluate('player.currentHp'),await evaluate('__airHp'));
     await frames(21,25);assert.equal((await airState()).landing.airTimeMs,700);
@@ -73,7 +73,7 @@ export async function checkPracticeAirborne({send,evaluate}) {
     console.log('연습장 공중 피격 검사 통과: 이륙·상승·정점·하강·699/700ms 경계·걷기/대시 구분·정지 시간 제외·벽·중단·원본 복원');
 }
 
-export async function checkDungeonAirborneUnchanged({evaluate}) {
+export async function checkDungeonAirborneHitbox({evaluate}) {
     const result=await evaluate(`(()=>{
         const enemies=getCombatEnemies().map(enemy=>({enemy,x:enemy.x,y:enemy.y,active:enemy.active}));
         const random=Math.random,hp=player.currentHp;
@@ -82,13 +82,15 @@ export async function checkDungeonAirborneUnchanged({evaluate}) {
             const enemy=getCombatEnemies()[0];enemy.active=true;enemy.x=player.x;enemy.y=player.y;
             keys={};attackTimer=0;player.jump={elapsed:350,airTimeMs:350,jumpsUsed:1,facing:'right',x:1,y:0,blocked:true};
             Math.random=()=>0;
+            __practiceStep(1,0);const outside=player.currentHp,finite=Number.isFinite(enemy.x)&&Number.isFinite(enemy.y);
+            const box=getPlayerDamageHitbox();enemy.x=box.x+box.w/2;enemy.y=box.y+box.h/2;
             __practiceStep(1,0);
-            return{hp:player.currentHp,expected:Math.max(0,hp-enemy.damage),airborne:isPlayerAirborne()};
+            return{outside,hp:player.currentHp,original:hp,expected:Math.max(0,hp-enemy.damage),airborne:isPlayerAirborne(),finite};
         }finally{
             Math.random=random;player.currentHp=hp;resetPlayerJump();
             enemies.forEach(({enemy,x,y,active})=>Object.assign(enemy,{x,y,active}));
         }
     })()`);
-    assert.equal(result.airborne,true);assert.equal(result.hp,result.expected,'본게임의 기존 공중 피해 규칙 유지');
-    console.log('본게임 피해 규칙 미변경 검사 통과');
+    assert.equal(result.airborne,true);assert.equal(result.outside,result.original,'공중 몸 피해 범위 밖은 빗나감');assert.equal(result.hp,result.expected,'공중의 몸 피해 범위에 닿으면 적중');assert.equal(result.finite,true,'겹친 좌표에서도 몬스터 위치가 유효함');
+    console.log('본게임 공중 몸 피해 판정 검사 통과');
 }

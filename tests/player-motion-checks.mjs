@@ -25,12 +25,13 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
     await click('.preparation-start');
     assert.equal(await evaluate('currentMap'), 'dungeon');
     const dungeonWall=await evaluate(`(()=>{const original=JSON.stringify(MAP_DATA.dungeon.walls),active=MAP_DATA.dungeon.goblins.map(g=>g.active);MAP_DATA.dungeon.goblins.forEach(g=>g.active=false);
-        player.x=1200;player.y=1445;keys={w:true};for(let i=0;i<20;i++)gameLoop();const front={y:player.y,reveal:!!UTUWall.revealInfo(getDungeonWallGeometry(),player.x,player.y,24)};
-        player.x=1200;player.y=1340;keys={s:true};for(let i=0;i<20;i++)gameLoop();keys={};const behind={y:player.y,reveal:!!UTUWall.revealInfo(getDungeonWallGeometry(),player.x,player.y,24),collision:checkObstacleCollision(player.x-player.width/2,player.y-player.height/2)};
+        player.x=1200;player.y=1445;keys={w:true};for(let i=0;i<30;i++)gameLoop();let t=getPlayerTorsoPoint();const front={y:player.y,foot:getPlayerFootHitbox(),body:getPlayerDamageHitbox(),reveal:!!UTUWall.revealInfo(getDungeonWallGeometry(),t.x,t.y,24,player.y,t.radius)};
+        player.x=1200;player.y=1340;keys={s:true};for(let i=0;i<30;i++)gameLoop();keys={};t=getPlayerTorsoPoint();const foot=getPlayerFootHitbox(),behind={y:player.y,foot,reveal:!!UTUWall.revealInfo(getDungeonWallGeometry(),t.x,t.y,24,player.y,t.radius),collision:checkObstacleCollision(foot.x,foot.y,foot.w,foot.h)};
         UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,i*100);gameLoop();
         MAP_DATA.dungeon.goblins.forEach((g,i)=>g.active=active[i]);return {front,behind,unchanged:original===JSON.stringify(MAP_DATA.dungeon.walls)}})()`);
-    assert.ok(dungeonWall.front.y>=1431.9&&!dungeonWall.front.reveal,'던전 벽 앞 충돌과 소멸 금지');
-    assert.ok(dungeonWall.behind.y<=1358.1&&dungeonWall.behind.y>=1350&&dungeonWall.behind.reveal&&!dungeonWall.behind.collision,'던전 벽 뒤 표시 영역과 히트박스');
+    assert.ok(dungeonWall.front.foot.y>=1410-0.001&&!dungeonWall.front.reveal,'던전 벽 앞에서 발이 넘지 않고 소멸하지 않음');
+    assert.ok(dungeonWall.front.body.y<1410&&dungeonWall.front.body.y+dungeonWall.front.body.h>1380,'던전 벽 앞에서 몸은 벽과 겹침');
+    assert.ok(dungeonWall.behind.foot.y+dungeonWall.behind.foot.h<=1380+0.001&&dungeonWall.behind.y>=1350&&dungeonWall.behind.reveal&&!dungeonWall.behind.collision,'던전 벽 뒤 몸통 판정과 발 충돌');
     assert.equal(dungeonWall.unchanged,true,'던전 원본 벽 배치 유지');
     if(capture)await capture('dungeon-wall-reveal');
     const resetOnTravel=await evaluate(`(()=>{UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,i*100);returnToGuild();enterDungeon();return UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,900).cut})()`);

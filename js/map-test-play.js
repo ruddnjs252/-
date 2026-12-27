@@ -59,7 +59,7 @@ function createMapTestData(source,playerWidth,playerHeight) {
     const fits=(x,y)=>{
         const left=x-playerWidth/2,top=y-playerHeight/2,right=left+playerWidth,bottom=top+playerHeight;
         if(left<0||top<0||right>width||bottom>height)return false;
-        return !UTUWall.collides(walls,{x:left,y:top,w:playerWidth,h:playerHeight});
+        return !UTUWall.collides(walls,getPlayerFootHitbox(x,y,1));
     };
     const position=o=>({x:(o.x+0.5)*size,y:(o.y+0.5)*size});
     const respawns=block.objects.filter(o=>o.type==="revivalSpawn").map(position);
@@ -86,7 +86,7 @@ mapTestToolbar.innerHTML=`<div class="map-test-heading"><span id="mapTestMessage
     <div class="map-test-controls"><label for="mapTestSize">캐릭터 크기 <output id="mapTestSizeValue">100%</output><input id="mapTestSize" type="range" min="50" max="200" step="10" value="100"></label>
     <button id="mapTestVision" type="button" aria-pressed="false">60도 시야: 끔</button><button id="mapTestAI" type="button" aria-pressed="true">몹 AI: 켬</button><button id="mapTestHitboxes" type="button" aria-pressed="false">히트박스: 끔</button>
     <label for="mapTestFade">벽 소멸 속도 <output id="mapTestFadeValue">1.0배</output><input id="mapTestFade" type="range" min="0.2" max="3" step="0.1" value="1"></label></div>
-    <div id="mapTestRatio" class="map-test-ratio"></div><div id="mapTestHitboxLegend" class="map-test-ratio" hidden>이동 충돌 범위 · 빨강: 벽·기둥 · 초록: 플레이어 · 노랑: 고블린</div>`;
+    <div id="mapTestRatio" class="map-test-ratio"></div><div id="mapTestHitboxLegend" class="map-test-ratio" hidden>빨강: 벽·기둥 · 주황: 플레이어 피해 · 초록: 발 · 파랑: 소멸 기준 · 노랑: 고블린</div>`;
 document.body.appendChild(mapTestToolbar);
 function setMapTestMessage(message) { document.getElementById("mapTestMessage").textContent=message; }
 function renderMapTestControls() {
@@ -102,11 +102,12 @@ function renderMapTestControls() {
 function setMapTestCharacterSize(percent) {
     if(!isMapTestPlay()||!Number.isInteger(percent)||percent<50||percent>200||percent%10!==0)return false;
     const scale=percent/100,width=mapTestState.baseWidth*scale,height=mapTestState.baseHeight*scale;
-    if(mapTestCollision(player.x-width/2,player.y-height/2,width,height)){
+    const fits=(x,y)=>{const foot=getPlayerFootHitbox(x,y,scale);return x-width/2>=0&&y-height/2>=0&&x+width/2<=mapTestState.width&&y+height/2<=mapTestState.height&&!mapTestCollision(foot.x,foot.y,foot.w,foot.h);};
+    if(!fits(player.x,player.y)){
         renderMapTestControls();setMapTestMessage("벽이나 맵 경계에 겹쳐 이 크기로 바꿀 수 없습니다.");return false;
     }
     player.width=width;player.height=height;mapTestState.characterScale=scale;
-    if(mapTestCollision(mapTestState.spawn.x-width/2,mapTestState.spawn.y-height/2,width,height)){
+    if(!fits(mapTestState.spawn.x,mapTestState.spawn.y)){
         mapTestState.spawn={x:player.x,y:player.y};setMapTestMessage("캐릭터 크기 변경 · 안전한 현재 위치로 테스트 부활 지점 변경");
     }else setMapTestMessage("테스트 플레이 · 캐릭터 크기 변경");
     renderMapTestControls();return true;
@@ -191,9 +192,11 @@ function drawMapTestHitboxes(context,zoom,viewW,viewH) {
     if(!isMapTestPlay()||!mapTestState.showHitboxes)return;
     const width=2/zoom,bounds={x:camera.x-width,y:camera.y-width,w:viewW+2*width,h:viewH+2*width};
     UTUWall.drawHitboxes(context,mapTestState.walls,bounds,width);
-    context.save();context.lineWidth=width;context.strokeStyle="#77ee9d";context.fillStyle="rgba(70,220,120,0.16)";
-    context.fillRect(player.x-player.width/2,player.y-player.height/2,player.width,player.height);
-    context.strokeRect(player.x-player.width/2,player.y-player.height/2,player.width,player.height);
+    context.save();context.lineWidth=width;context.strokeStyle="#ffad4d";context.fillStyle="rgba(255,160,60,0.12)";
+    const damage=getPlayerDamageHitbox(),foot=getPlayerFootHitbox(),torso=getPlayerTorsoPoint();
+    context.fillRect(damage.x,damage.y,damage.w,damage.h);context.strokeRect(damage.x,damage.y,damage.w,damage.h);
+    context.fillStyle="#77ee9d";context.fillRect(foot.x,foot.y,foot.w,foot.h);
+    context.fillStyle="#4bb8ff";context.fillRect(torso.x-torso.radius,torso.y-torso.radius,torso.radius*2,torso.radius*2);
     context.strokeStyle="#ffda67";context.fillStyle="rgba(255,205,70,0.16)";
     for(const gob of mapTestState.goblins)if(gob.active){context.fillRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);context.strokeRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);}
     context.restore();

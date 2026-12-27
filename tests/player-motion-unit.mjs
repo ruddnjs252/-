@@ -17,6 +17,14 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < 0.00001, `${a} ≠ ${b}`);
 const reset = () => run(`player.x=500;player.y=500;player.currentHp=9;player.moveDirX=0;player.moveDirY=1;player.facing='down';player.dashTimer=0;attackTimer=0;keys={};gameState='playing';isMenuOpen=false;resetPlayerJump();checkObstacleCollision=()=>false;`);
 const step = duration => run(`for(let ms=0;ms<${duration};ms+=25){const next=advancePlayerJump(25);player.x=next.x;player.y=next.y;}`);
 
+const plain=value=>JSON.parse(JSON.stringify(value));
+assert.deepEqual(plain(run('getPlayerFootHitbox()')),{x:497,y:511,w:6,h:6,cx:500,cy:514,radius:3},'발에 작은 이동 충돌점');
+assert.deepEqual(plain(run('getPlayerTorsoPoint()')),{x:500,y:495,radius:2},'몸통에 별도의 소멸 판정점');
+assert.deepEqual(plain(run('getPlayerDamageHitbox()')),{x:486,y:468,w:28,h:46},'캐릭터 크기에 맞춘 피해 범위');
+assert.equal(run('playerDamageHitboxIntersectsCircle(500,470,2)'),true,'몸에 닿는 공격은 적중');
+assert.equal(run('playerDamageHitboxIntersectsCircle(550,500,2)'),false,'몸에서 떨어진 공격은 빗나감');
+assert.deepEqual(plain(run('getPlayerFootHitbox(500,500,2)')),{x:494,y:522,w:12,h:12,cx:500,cy:528,radius:6},'테스트 크기에 따라 발 판정도 변경');
+
 const directions = [
     [{d:true},'right'], [{d:true,s:true},'downRight'], [{s:true},'down'], [{s:true,a:true},'downLeft'],
     [{a:true},'left'], [{a:true,w:true},'upLeft'], [{w:true},'up'], [{w:true,d:true},'upRight']

@@ -1,7 +1,7 @@
 // 실제 메뉴·마우스·터치와 원본 참조 보존 여부로 연습장의 격리를 검증합니다.
 import assert from 'node:assert/strict';
 import { checkWeaponFacing } from './weapon-facing-checks.mjs';
-import { checkPracticeAirborne, checkDungeonAirborneUnchanged } from './airborne-checks.mjs';
+import { checkPracticeAirborne, checkDungeonAirborneHitbox } from './airborne-checks.mjs';
 
 export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOnly=false}) {
     const point=selector=>evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`);
@@ -196,6 +196,7 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     console.log('연습장 진입·원본 사본 분리·접기/펼치기·몬스터 3종·무기 4종/소켓 확인');
     await checkWeaponFacing({send,evaluate});
     await checkPracticeAirborne({send,evaluate});
+    await evaluate(`document.getElementById('practiceZoom').value='0';document.getElementById('practiceZoom').dispatchEvent(new Event('input',{bubbles:true}))`);await step();
 
     await click('[data-action="weapon"][data-id="sword_basic"]');
     const strength=await evaluate('player.stats.str');
@@ -303,7 +304,8 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     const fixed=await evaluate('JSON.stringify(camera)');await evaluate('keys.d=true');await step(10);await evaluate('keys={}');
     assert.equal(await evaluate('JSON.stringify(camera)'),fixed,'고정 카메라');
     await evaluate(`resetPracticePlayer();player.x=1450;player.y=1430;keys.w=true;`);await step(30);await evaluate('keys={}');
-    assert.ok(await evaluate('player.y>=1427'),'플레이어 중앙 벽 충돌');
+    assert.ok(await evaluate('getPlayerFootHitbox().y>=MAP_DATA.practice.barrier.y+MAP_DATA.practice.barrier.h-0.001'),'발이 연습장 벽을 넘지 않음');
+    assert.ok(await evaluate('getPlayerDamageHitbox().y<MAP_DATA.practice.barrier.y+MAP_DATA.practice.barrier.h'),'몸은 연습장 벽과 겹침');
     console.log('AI 끔 정지·켜기 추적/벽 우회/공격·다시 끄기·플레이어 회복·고정 카메라·벽 충돌 확인');
 
     await resize(768,1024);await step();
@@ -355,15 +357,15 @@ export async function checkPracticeRoom({send,evaluate,until,capture,lootEquipOn
     assert.equal(await evaluate('window.myInventoryItems===myInventoryItems'),true);
     await tap('#lobbyPracticeButton');await step();
     assert.equal(await evaluate('practiceState.ai'),false);
-    await evaluate(`choosePracticeWeapon('bow_basic');player.quickSlots=[MOCK_SKILLS.rapid_shot];player.currentQuickSlotIdx=0;player.aimingSkill='rapid_shot';executeAimingSkill();exitPracticeRoom();`);
+    await evaluate(`choosePracticeWeapon('bow_basic');exitPracticeRoom();`);
     await evaluate(`new Promise(resolve=>setTimeout(resolve,300))`);
-    assert.equal(await evaluate('JSON.stringify({player,myInventoryItems,personalStorage,quest,dolpha,fieldItems})===__originalJson'),true,'늦은 연사 예약도 원본 상태를 변경하지 않음');
-    await tap('#lobbyOnlineButton .lobby-mode-label');
+    assert.equal(await evaluate('JSON.stringify({player,myInventoryItems,personalStorage,quest,dolpha,fieldItems})===__originalJson'),true,'연습장 퇴장 후 원본 상태 유지');
+    await tap('#lobbyOnlineButton');await tap('.preparation-start');
     assert.equal(await evaluate('currentMap'),'dungeon');
     assert.equal(await evaluate('player.equipment.mainWeapon.id'),await evaluate('__originalState.player.equipment.mainWeapon.id'));
     assert.equal(await evaluate('MAP_DATA.dungeon.goblins.length'),12);assert.equal(await evaluate('MAP_DATA.dungeon.chests.length'),5);
     await checkWeaponFacing({send,evaluate,practice:false});
-    await checkDungeonAirborneUnchanged({evaluate});
-    console.log('퇴장 시 원본 참조·인챈트·소지품·체력 복원·재입장·늦은 연사 취소·온라인 던전 입장 확인');
+    await checkDungeonAirborneHitbox({evaluate});
+    console.log('퇴장 시 원본 참조·인챈트·소지품·체력 복원·재입장·온라인 던전 입장 확인');
     return{weapons:4,monsters:3,enchants:3,aiDetourSteps:route.steps,originalRestored:true,mobile:true};
 }

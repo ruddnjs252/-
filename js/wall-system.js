@@ -107,13 +107,17 @@ const UTUWall = (() => {
     let cutCanvas=null,maskCanvas=null;
     function reset(){reveal=0;lastTime=0;speed=config.fadeSpeed;lastInfo=null;}
     function setSpeed(value){speed=Math.max(config.minFadeSpeed,Math.min(config.maxFadeSpeed,Number(value)||config.fadeSpeed));}
-    function revealInfo(walls,x,y,radius,bodyY=y) {
-        const behind=walls.find(w=>pointIn(w.tile||w.visual,x,y)&&y<w.hit.y);
+    function revealInfo(walls,x,y,radius,bodyY=y,pointRadius=0) {
+        // 점의 면적 전체가 벽 뒤에 있어야 합니다. 이웃한 벽의 이음매는 하나의 영역으로 취급합니다.
+        const behindAt=(px,py)=>walls.some(w=>pointIn(w.tile||w.visual,px,py)&&py<w.hit.y);
+        const points=pointRadius>0?[[-pointRadius,-pointRadius],[pointRadius,-pointRadius],[-pointRadius,pointRadius],[pointRadius,pointRadius]]:[[0,0]];
+        if(!points.every(([dx,dy])=>behindAt(x+dx,y+dy)))return null;
+        const behind=walls.filter(w=>pointIn(w.tile||w.visual,x,y)&&y<w.hit.y).sort((a,b)=>a.hit.y-b.hit.y)[0];
         return behind ? {x,y:Math.min(bodyY,behind.hit.y-radius),radius,line:behind.hit.y} : null;
     }
     // 벽 뒤 판정은 충돌 중심, 원의 중심은 화면에 그린 몸 중심을 사용합니다.
-    function prepareFrame(walls,x,y,scale,now,bodyY=y,bodyWidth=32,bodyHeight=46) {
-        const radius=config.revealRadius*scale,info=revealInfo(walls,x,y,radius,bodyY);
+    function prepareFrame(walls,x,y,scale,now,bodyY=y,bodyWidth=32,bodyHeight=46,torso={x,y,radius:0}) {
+        const radius=config.revealRadius*scale,info=revealInfo(walls,torso.x,torso.y,radius,bodyY,torso.radius);
         const dt=lastTime?Math.max(0,Math.min((now-lastTime)/1000,0.1)):0;lastTime=now;
         reveal=Math.max(0,Math.min(1,reveal+(info?1:-1)*dt*speed/config.fadeSeconds));
         if(info)lastInfo=info;

@@ -26,6 +26,11 @@ assert.deepEqual(plain(W.revealInfo(walls,32,3,24)),{x:32,y:3,radius:24,line:32}
 assert.deepEqual(plain(W.revealInfo(walls,32,20,24)),{x:32,y:8,radius:24,line:32},'소멸 원 아래가 히트박스 윗선에 고정');
 assert.deepEqual(plain(W.revealInfo(walls,32,4,24,-10)),{x:32,y:-10,radius:24,line:32},'판정 중심과 몸 중심을 구분');
 assert.equal(W.revealInfo(walls,32,32,24),null,'히트박스 위쪽에서만 소멸');
+assert.equal(W.revealInfo(walls,32,1,24,1,2),null,'몸통 점 일부만 타일에 들어오면 소멸하지 않음');
+assert.ok(W.revealInfo(walls,32,3,24,3,2),'몸통 점 전체가 벽 뒤에 들어오면 소멸');
+assert.ok(W.revealInfo(walls,64,3,24,3,2),'몸통 점이 붙은 벽 이음매를 지나도 소멸 유지');
+assert.equal(W.revealInfo([walls[0]],63,3,24,3,2),null,'몸통 점 일부가 독립된 벽 밖으로 나가면 판정 해제');
+assert.equal(W.revealInfo(walls,32,31,24,31,2),null,'몸통 점이 벽 히트박스 윗선을 넘으면 판정 해제');
 W.reset();let frame;for(let i=1;i<=8;i++)frame=W.prepareFrame([walls[0]],32,4,1,i*100);
 assert.equal(frame.reveal,1,'약 0.65초에 걸쳐 소멸 원이 커짐');assert.equal(frame.cut.radius,82);
 frame=W.prepareFrame([walls[0]],32,-1,1,900);assert.ok(frame.reveal>0&&frame.reveal<1&&frame.cut,'벽을 떠나도 즉시 사라지지 않고 줄어듦');

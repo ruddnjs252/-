@@ -57,17 +57,33 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     const pillarVisual=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='10,4');player.x=w.tile.x+32;player.y=w.tile.y+8;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100);gameLoop();return {active:!!UTUWall.revealInfo([w],player.x,player.y,82),solid:checkObstacleCollision(player.x-player.width/2,player.y-player.height/2)}})()`);
     assert.equal(pillarVisual.active,true,'기둥 뒤에서도 소멸 조건 적용');assert.equal(pillarVisual.solid,false,'기둥 히트박스 밖에 설 수 있음');
     if(capture)await capture('map-test-pillar-reveal');
+    const torsoGate=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4'),x=w.tile.x+32,inside=y=>{const p=getPlayerTorsoPoint(x,y);return !!UTUWall.revealInfo([w],p.x,p.y,82,y,p.radius)};const damage=getPlayerDamageHitbox(x,w.tile.y+8);return {partial:inside(w.tile.y+4),whole:inside(w.tile.y+8),damageOutside:damage.y<w.tile.y}})()`);
+    assert.deepEqual(torsoGate,{partial:false,whole:true,damageOutside:true},'피해 범위 일부가 벽 밖이어도 몸통 점 전체만 들어오면 소멸');
+    await evaluate(`player.x=6.5*64;player.y=4*64+88;keys={};`);await press('KeyW','w','down');await frames(35);await press('KeyW','w','up');
+    const frontWall=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4');return {foot:getPlayerFootHitbox(),body:getPlayerDamageHitbox(),wall:w.hit}})()`);
+    assert.ok(frontWall.foot.y>=frontWall.wall.y+frontWall.wall.h-0.001,'벽 앞에서 발이 벽을 넘지 않음');
+    assert.ok(frontWall.body.y<frontWall.wall.y+frontWall.wall.h&&frontWall.body.y+frontWall.body.h>frontWall.wall.y,'피해 범위·몸은 벽에 겹칠 수 있음');
+    const frontVision=await evaluate(`(()=>{mapTestState.vision=true;mapTestState.visionCache=null;player.moveDirX=0;player.moveDirY=1;const away=isInsidePlayerVision(player.x,player.y+80,player.x,player.y);gameLoop();const sx=Math.round((player.x-camera.x)*cameraZoom),sy=Math.round((player.y-camera.y)*cameraZoom),bodyAlpha=visionMaskContext.getImageData(sx,sy,1,1).data[3];player.moveDirY=-1;const through=isInsidePlayerVision(player.x,player.y-80,player.x,player.y);mapTestState.vision=false;mapTestState.visionCache=null;return {away,through,bodyAlpha}})()`);
+    assert.deepEqual(frontVision,{away:true,through:false,bodyAlpha:0},'몸이 벽에 겹쳐도 자기 캐릭터와 벽 앞은 보이고 벽 뒤는 가림');
+    if(capture){await click('#mapTestHitboxes');await evaluate('gameLoop()');await capture('map-test-front-foot');await click('#mapTestHitboxes');}
+    await evaluate(`player.x=6.5*64;player.y=4*64-8;keys={};`);await press('KeyS','s','down');await frames(20);await press('KeyS','s','up');
+    const behindWall=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4'),p=getPlayerTorsoPoint();return {foot:getPlayerFootHitbox(),wall:w.hit,active:!!UTUWall.revealInfo([w],p.x,p.y,82,player.y,p.radius)}})()`);
+    assert.ok(behindWall.foot.y+behindWall.foot.h<=behindWall.wall.y+0.001,'벽 뒤에서도 발이 벽을 넘지 않음');assert.equal(behindWall.active,true,'벽 뒤 몸통 점이 들어오면 즉시 소멸 조건 활성');
+    const immediate=await evaluate(`(()=>{const w=mapTestState.walls,p=getPlayerTorsoPoint(),out={...p,y:4*64-3};UTUWall.reset();UTUWall.prepareFrame(w,player.x,player.y,1,100,player.y,28,46,out);const f=UTUWall.prepareFrame(w,player.x,player.y,1,116,player.y,28,46,p);return {progress:f.reveal,bottom:f.cut?.y+f.cut?.radius,line:f.cut?.line}})()`);
+    assert.ok(immediate.progress>0,'몸통 점이 완전히 들어온 첫 프레임부터 소멸 시작');assert.ok(immediate.bottom<=immediate.line+0.001,'소멸 원은 벽 히트박스 윗선을 넘지 않음');
+    if(capture){await click('#mapTestHitboxes');await evaluate(`(()=>{const p=getPlayerTorsoPoint();UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100,player.y,28,46,p);gameLoop()})()`);await capture('map-test-behind-torso');await click('#mapTestHitboxes');}
     await evaluate('UTUWall.reset();player.x=288;player.y=288;keys={}');
-    const traceHitboxes=()=>evaluate(`(()=>{const calls=[],stroke=ctx.stroke,rect=ctx.strokeRect,draw=ctx.drawImage;let mask=false;try{
+    const traceHitboxes=()=>evaluate(`(()=>{const calls=[],stroke=ctx.stroke,rect=ctx.strokeRect,fill=ctx.fillRect,draw=ctx.drawImage;let mask=false;try{
         ctx.drawImage=function(image,...args){if(image===visionMaskCanvas)mask=true;return draw.call(this,image,...args)};
         ctx.stroke=function(...args){if(this.strokeStyle==='#ff6767')calls.push({type:'wall',afterMask:mask});return stroke.call(this,...args)};
-        ctx.strokeRect=function(x,y,w,h){if(this.strokeStyle==='#77ee9d')calls.push({type:'player',x,y,w,h,afterMask:mask});if(this.strokeStyle==='#ffda67')calls.push({type:'goblin',x,y,w,h,afterMask:mask});return rect.call(this,x,y,w,h)};
-        gameLoop();return {calls,player:{x:player.x-player.width/2,y:player.y-player.height/2,w:player.width,h:player.height}};
-        }finally{ctx.stroke=stroke;ctx.strokeRect=rect;ctx.drawImage=draw}})()`);
+        ctx.strokeRect=function(x,y,w,h){if(this.strokeStyle==='#ffad4d')calls.push({type:'player',x,y,w,h,afterMask:mask});if(this.strokeStyle==='#ffda67')calls.push({type:'goblin',x,y,w,h,afterMask:mask});return rect.call(this,x,y,w,h)};
+        ctx.fillRect=function(x,y,w,h){if(this.fillStyle==='#77ee9d')calls.push({type:'foot',x,y,w,h,afterMask:mask});if(this.fillStyle==='#4bb8ff')calls.push({type:'torso',x,y,w,h,afterMask:mask});return fill.call(this,x,y,w,h)};
+        gameLoop();const f=getPlayerFootHitbox(),t=getPlayerTorsoPoint();return {calls,player:getPlayerDamageHitbox(),foot:{x:f.x,y:f.y,w:f.w,h:f.h},torso:{x:t.x-t.radius,y:t.y-t.radius,w:2*t.radius,h:2*t.radius}};
+        }finally{ctx.stroke=stroke;ctx.strokeRect=rect;ctx.fillRect=fill;ctx.drawImage=draw}})()`);
     assert.deepEqual((await traceHitboxes()).calls,[],'기본값에서는 히트박스를 표시하지 않음');
     await click('#mapTestHitboxes');assert.equal(await evaluate(`document.getElementById('mapTestHitboxes').getAttribute('aria-pressed')`),'true');assert.equal(await evaluate(`document.getElementById('mapTestHitboxLegend').hidden`),false);
     const hitboxTrace=await traceHitboxes();assert.ok(hitboxTrace.calls.some(c=>c.type==='wall'),'벽·기둥 충돌선 표시');assert.ok(hitboxTrace.calls.filter(c=>c.type==='goblin').length===2,'살아 있는 고블린 충돌 범위 표시');
-    const playerBox=hitboxTrace.calls.find(c=>c.type==='player');assert.deepEqual({x:playerBox.x,y:playerBox.y,w:playerBox.w,h:playerBox.h},hitboxTrace.player,'플레이어 실제 충돌 크기 표시');
+    for(const type of ['player','foot','torso']){const box=hitboxTrace.calls.find(c=>c.type===type);assert.ok(box,`${type} 표시`);assert.deepEqual({x:box.x,y:box.y,w:box.w,h:box.h},hitboxTrace[type],`${type} 실제 판정 표시`);}
     if(capture)await capture('map-test-hitboxes');
     await click('#mapTestHitboxes');assert.deepEqual((await traceHitboxes()).calls,[],'다시 누르면 충돌선 숨김');
     assert.match(await evaluate(`document.getElementById('mapTestRatio').textContent`),/높이 46 \/ 타일 64 · 타일 높이의 72%/);
@@ -83,9 +99,11 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.ok(Math.abs((await spriteScale())/normalSprite-2)<0.01,'스프라이트도 충돌 크기와 함께 확대');
     if(capture)await capture('map-test-large-character');
     await evaluate(`player.x=6*64-mapTestState.baseWidth-1;player.y=4.5*64`);await press('KeyD','d','down');await frames(8);await press('KeyD','d','up');
-    assert.ok((await evaluate('player.x'))<=6*64-baseSize.width,'확대한 충돌 영역이 벽을 통과하지 않음');
+    assert.ok((await evaluate('player.x'))<=6*64-6,'확대한 발 충돌점이 벽을 통과하지 않음');
     await setSize(100);await evaluate(`player.x=6*64-mapTestState.baseWidth/2;player.y=4.5*64`);await setSize(200);
-    assert.deepEqual(await evaluate(`({x:player.x,width:player.width,scale:mapTestState.characterScale,input:document.getElementById('mapTestSize').value})`),{x:6*64-baseSize.width/2,width:baseSize.width,scale:1,input:'100'},'벽에 겹치는 확대는 거절하고 위치를 유지');
+    assert.deepEqual(await evaluate(`({x:player.x,width:player.width,scale:mapTestState.characterScale,input:document.getElementById('mapTestSize').value})`),{x:6*64-baseSize.width/2,width:baseSize.width*2,scale:2,input:'200'},'몸이 벽과 겹쳐도 발이 안전하면 확대 가능');
+    await setSize(100);await evaluate('player.x=6*64-4;player.y=4.5*64');await setSize(200);
+    assert.deepEqual(await evaluate(`({x:player.x,width:player.width,scale:mapTestState.characterScale,input:document.getElementById('mapTestSize').value})`),{x:6*64-4,width:baseSize.width,scale:1,input:'100'},'발이 벽에 겹치는 확대는 거절');
     assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/겹쳐/);await evaluate(`player.x=288;player.y=288;player.moveDirX=1;player.moveDirY=0;player.lockedTarget=null;attackTimer=0;keys={}`);
     await click('#mapTestVision');assert.equal(await evaluate(`document.getElementById('mapTestVision').getAttribute('aria-pressed')`),'true');
     await click('#mapTestHitboxes');const visionHitboxes=await traceHitboxes();assert.ok(visionHitboxes.calls.length>0&&visionHitboxes.calls.every(c=>c.afterMask),'60도 시야의 어둠 위에도 표시');await click('#mapTestHitboxes');
@@ -106,6 +124,8 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await frames(15);assert.deepEqual(await evaluate(`({x:getCombatEnemies()[0].x,y:getCombatEnemies()[0].y,hp:player.currentHp})`),freeze,'AI 끔: 고블린 정지 및 공격 차단');
     await evaluate(`applyDamageToGoblin(1,getCombatEnemies()[0])`);assert.equal(await evaluate('getCombatEnemies()[0].hp'),await evaluate('window.__testGobPos.hp - 1'),'AI가 꺼져도 플레이어 공격 가능');
     await click('#mapTestAI');await frames(1);assert.ok((await evaluate('player.currentHp'))<freeze.hp,'AI 켜면 고블린 공격 재개');
+    const damageCheck=await evaluate(`(()=>{const g=getCombatEnemies()[0],b=getPlayerDamageHitbox();g.x=b.x+b.w+g.size/2+4;g.y=b.y+b.h/2;const before=player.currentHp;gameLoop();const outside=player.currentHp;g.x=b.x+b.w+g.size/2-1;g.y=b.y+b.h/2;gameLoop();return {before,outside,inside:player.currentHp}})()`);
+    assert.equal(damageCheck.outside,damageCheck.before,'몸 피해 범위 밖 공격은 맞지 않음');assert.ok(damageCheck.inside<damageCheck.outside,'몸 피해 범위에 닿으면 적중');
     await evaluate(`getCombatEnemies()[0].x=player.x-120;getCombatEnemies()[0].y=player.y`);const chaseStart=await evaluate('getCombatEnemies()[0].x');await frames(8);assert.ok((await evaluate('getCombatEnemies()[0].x'))>chaseStart,'AI 켜면 고블린 추격 재개');
     await evaluate(`Math.random=window.__testRandom;Object.assign(getCombatEnemies()[0],window.__testGobPos);player.currentHp=player.maxHp;getPlayerHeartLayout();`);
     const drawn=await evaluate(`(()=>{const texts=[];let goblins=0;const oldText=ctx.fillText,oldGoblin=drawGoblinSprite;try{ctx.fillText=function(t,...a){texts.push(String(t));return oldText.call(this,t,...a)};drawGoblinSprite=function(...a){goblins++;return oldGoblin(...a)};gameLoop();return{texts,goblins}}finally{ctx.fillText=oldText;drawGoblinSprite=oldGoblin}})()`);
@@ -117,14 +137,14 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('checkObstacleCollision(6*64,4*64+34,30,30)'),true,'벽 아래 히트박스 충돌');
     assert.equal(await evaluate('checkObstacleCollision(8*64+17,0,30,30)'),false,'출입구 칸은 통행 가능');
     assert.equal(await evaluate('checkObstacleCollision(8*64+17,-1,30,30)'),true,'블록 밖은 통과 불가');
-    const start=await evaluate('({x:player.x,y:player.y})');await press('KeyD','d','down');await frames(30);await press('KeyD','d','up');
-    const stopped=await evaluate('({x:player.x,y:player.y})');assert.ok(stopped.x>start.x&&stopped.x<=6*64-15,'D 이동 후 내부 벽에서 멈춤');
+    const start=await evaluate('({x:player.x,y:player.y})');await press('KeyD','d','down');await frames(50);await press('KeyD','d','up');
+    const stopped=await evaluate('({x:player.x,y:player.y})');assert.ok(stopped.x>start.x&&stopped.x<=6*64-3,'D 이동 후 발 충돌점이 내부 벽에서 멈춤');
     await press('KeyA','a','down');await frames(4);await press('KeyA','a','up');assert.ok((await evaluate('player.x'))<stopped.x,'A 이동');
     const beforeY=await evaluate('player.y');await press('KeyS','s','down');await frames(4);await press('KeyS','s','up');assert.ok((await evaluate('player.y'))>beforeY,'S 이동');
     await evaluate('player.x=8.5*64;player.y=96;keys={}');await press('KeyW','w','down');await frames(30);await press('KeyW','w','up');
     const entranceY=await evaluate('player.y');assert.ok(entranceY<64&&entranceY>=15,'W로 출입구에 들어가되 맵 밖으로 나가지 않음');
     const jump=await evaluate(`(()=>{player.x=6*64-16;player.y=4.5*64;player.moveDirX=1;player.moveDirY=0;keys={d:true};attackTimer=0;startPlayerJump();const result=advancePlayerJump(400);resetPlayerJump();keys={};return result})()`);
-    assert.ok(jump.x<=6*64-15,'점프도 벽을 통과하지 않음');
+    assert.ok(jump.x<=6*64-3,'점프도 발 충돌점이 벽을 통과하지 않음');
     const boundaryJump=await evaluate(`(()=>{player.x=8.5*64;player.y=15;player.moveDirX=0;player.moveDirY=-1;keys={w:true};attackTimer=0;startPlayerJump();const result=advancePlayerJump(400);resetPlayerJump();keys={};return result})()`);
     assert.ok(boundaryJump.y>=15,'점프도 출입구 밖으로 나가지 않음');
     await evaluate('player.currentHp=0;player.bonusHp=0;gameLoop()');assert.deepEqual(await evaluate('({x:player.x,y:player.y})'),{x:288,y:288},'테스트 중 체력이 소진되면 안전한 시작점으로 복귀');assert.ok((await evaluate('player.currentHp'))>0);
@@ -156,7 +176,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await click('#cadTestPlay');assert.equal(await evaluate('gameState'),'playing');assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/바닥에서 시작/,'벽에 겹친 부활 스폰은 안전한 칸으로 대체');assert.equal(await evaluate('checkObstacleCollision(player.x-player.width/2,player.y-player.height/2)'),false);await click('#mapTestReturn');
     await importBlock('wall-mob.json',{version:'0.2',world:1,blockId:'wall-mob',memo:'',size:{width:2,height:2},tiles:[['wall','floor'],['floor','floor']],objects:[{type:'mobSpawn',x:0,y:0,mob:'undecided'},{type:'revivalSpawn',x:1,y:1}]});
     await click('#cadTestPlay');assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/벽에 겹친 몹 스폰 1개/);assert.deepEqual(await evaluate('({x:getCombatEnemies()[0].x,y:getCombatEnemies()[0].y})'),{x:32,y:32},'벽과 겹친 몹도 입력한 위치로 표시');await click('#mapTestReturn');
-    const narrow={version:'0.2',world:1,blockId:'narrow-spawn',memo:'',size:{width:5,height:5},tiles:Array.from({length:5},(_,y)=>Array.from({length:5},(_,x)=>x===0||y===0||x===4||y===4?'wall':'floor')),objects:[{type:'revivalSpawn',x:1,y:1}]};
+    const narrow={version:'0.2',world:1,blockId:'narrow-spawn',memo:'',size:{width:5,height:5},tiles:Array.from({length:5},(_,y)=>Array.from({length:5},(_,x)=>x===0||y===0||x===4||y===4||(x===1&&y===1)?'wall':'floor')),objects:[{type:'revivalSpawn',x:1,y:1}]};
     await importBlock('narrow-spawn.json',narrow);await click('#cadTestPlay');await evaluate('player.x=160;player.y=160');await setSize(200);
     assert.deepEqual(await evaluate('mapTestState.spawn'),{x:160,y:160},'확대 후 원래 스폰이 벽에 겹치면 안전한 현재 위치로 변경');
     await evaluate('player.currentHp=0;player.bonusHp=0;gameLoop()');assert.deepEqual(await evaluate('({x:player.x,y:player.y})'),{x:160,y:160});
@@ -168,7 +188,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await click('#mapTestVision');
     const stress=await evaluate(`(()=>{const start=performance.now(),near=getVisionWalls().length,total=mapTestState.visionWalls.length;gameLoop();return {elapsed:performance.now()-start,near,total}})()`);
     assert.ok(stress.near<stress.total&&stress.total>1000,'큰 맵에서는 주변 벽만 시야 계산에 사용');assert.ok(stress.elapsed<5000,`대형 맵 시야 처리가 끝나야 함: ${stress.elapsed}ms`);
-    const wallStress=await evaluate(`(()=>{mapTestState.walls=UTUWall.buildBlock(mapTestState.block);player.x=51*64+32;player.y=50*64+8;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100);const start=performance.now();gameLoop();return {elapsed:performance.now()-start,solid:mapTestCollision(player.x-player.width/2,player.y-player.height/2,player.width,player.height),active:!!UTUWall.revealInfo(mapTestState.walls,player.x,player.y,82)}})()`);
+    const wallStress=await evaluate(`(()=>{mapTestState.walls=UTUWall.buildBlock(mapTestState.block);player.x=51*64+32;player.y=50*64+8;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100);const start=performance.now();gameLoop();const f=getPlayerFootHitbox(),t=getPlayerTorsoPoint();return {elapsed:performance.now()-start,solid:mapTestCollision(f.x,f.y,f.w,f.h),active:!!UTUWall.revealInfo(mapTestState.walls,t.x,t.y,82,player.y,t.radius)}})()`);
     assert.equal(wallStress.solid,false,'대형 맵에서도 히트박스 밖에 서 있음');assert.equal(wallStress.active,true,'대형 맵에서 소멸 조건 활성');assert.ok(wallStress.elapsed<5000,`대형 맵 벽 소멸 처리가 끝나야 함: ${wallStress.elapsed}ms`);
     await click('#mapTestHitboxes');const debugStress=await evaluate(`(()=>{const start=performance.now();gameLoop();return performance.now()-start})()`);assert.ok(debugStress<5000,`대형 맵 히트박스 표시가 끝나야 함: ${debugStress}ms`);
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});await evaluate('resizeCanvas()');

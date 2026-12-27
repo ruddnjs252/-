@@ -15,6 +15,9 @@ function getActiveWallGeometry() {
     if(currentMap === "dungeon")return getDungeonWallGeometry();
     return [];
 }
+function isPlayerFootWallMode() {
+    return (typeof isMapTestPlay === "function" && isMapTestPlay()) || currentMap === "dungeon" || currentMap === "practice";
+}
 function checkObstacleCollision(x, y, w, h) {
     const boxW = (typeof w !== "undefined") ? w : (typeof player !== "undefined" ? player.width : 30);
     const boxH = (typeof h !== "undefined") ? h : (typeof player !== "undefined" ? player.height : 30);

@@ -2,7 +2,33 @@
 const PLAYER_JUMP = Object.freeze({ duration: 700, height: 42, distance: 150 });
 const PLAYER_RENDER_HEIGHT = 46;
 const PLAYER_FOOT_OFFSET = 14;
+// 발과 몸통 판정점의 크기는 조절 가능한 임시 개발값입니다.
+const PLAYER_HITBOX_CONFIG = Object.freeze({ footRadius: 3, torsoRadius: 2, torsoOffsetY: -5, fallbackWidth: 28 });
 const PLAYER_DIRECTIONS = ["right", "downRight", "down", "downLeft", "left", "upLeft", "up", "upRight"];
+
+function getPlayerHitboxScale() {
+    return typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1;
+}
+function getPlayerFootHitbox(x=player.x,y=player.y,scale=getPlayerHitboxScale()) {
+    const radius=PLAYER_HITBOX_CONFIG.footRadius*scale,cx=x,cy=y+PLAYER_FOOT_OFFSET*scale;
+    return {x:cx-radius,y:cy-radius,w:radius*2,h:radius*2,cx,cy,radius};
+}
+function getPlayerTorsoPoint(x=player.x,y=player.y,scale=getPlayerHitboxScale()) {
+    return {x,y:y+PLAYER_HITBOX_CONFIG.torsoOffsetY*scale,radius:PLAYER_HITBOX_CONFIG.torsoRadius*scale};
+}
+// 표시되는 스프라이트의 크기와 자세를 따라 피해 판정 영역을 계산합니다.
+function getPlayerDamageHitbox(x=player.x,y=player.y,scale=getPlayerHitboxScale()) {
+    const pose=getPlayerPose();let width=PLAYER_HITBOX_CONFIG.fallbackWidth;
+    if(typeof playerSprites!=="undefined" && playerSprites.loaded){const sprite=getPlayerSprite(pose.facing);if(sprite.bounds.height)width=Math.round(PLAYER_RENDER_HEIGHT*sprite.bounds.width/sprite.bounds.height);}
+    const cos=Math.abs(Math.cos(pose.rotation)),sin=Math.abs(Math.sin(pose.rotation)),height=PLAYER_RENDER_HEIGHT*Math.abs(pose.scaleY);
+    const w=(cos*width+sin*height)*scale,h=(sin*width+cos*height)*scale;
+    const cy=y+(PLAYER_FOOT_OFFSET-PLAYER_RENDER_HEIGHT/2-pose.height)*scale;
+    return {x:x-w/2,y:cy-h/2,w,h};
+}
+function playerDamageHitboxIntersectsCircle(x,y,radius) {
+    const box=getPlayerDamageHitbox(),qx=Math.max(box.x,Math.min(x,box.x+box.w)),qy=Math.max(box.y,Math.min(y,box.y+box.h));
+    return (x-qx)**2+(y-qy)**2<=radius**2;
+}
 
 function getPlayerMoveInput() {
     const x = Number(!!(keys.d || keys.ArrowRight)) - Number(!!(keys.a || keys.ArrowLeft));
@@ -85,8 +111,10 @@ function advancePlayerJump(milliseconds) {
             const nextX = x + jump.x * distance / steps;
             const nextY = y + jump.y * distance / steps;
             const bounds = typeof getActiveWorldBounds === "function" ? getActiveWorldBounds() : { width: WORLD_WIDTH, height: WORLD_HEIGHT };
-            if (nextX < radius || nextY < radiusY || nextX > bounds.width - radius || nextY > bounds.height - radiusY ||
-                checkObstacleCollision(nextX - radius, nextY - radiusY, player.width, player.height)) {
+            const wallMode=typeof isPlayerFootWallMode === "function" && isPlayerFootWallMode();
+            const foot=wallMode?getPlayerFootHitbox(nextX,nextY):null;
+            const blocked=wallMode?checkObstacleCollision(foot.x,foot.y,foot.w,foot.h):checkObstacleCollision(nextX-radius,nextY-radiusY,player.width,player.height);
+            if (nextX < radius || nextY < radiusY || nextX > bounds.width - radius || nextY > bounds.height - radiusY || blocked) {
                 jump.blocked = true;
                 break;
             }
