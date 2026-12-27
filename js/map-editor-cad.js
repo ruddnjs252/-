@@ -17,14 +17,15 @@
       </header>
       <main class="cad-workspace" id="cadWorkspace">
         <canvas id="cadCanvas" class="cad-canvas" tabindex="0" aria-label="맵 편집 작업대"></canvas>
-        <div class="cad-floating cad-left"><div class="cad-mini-head"><strong>미니맵</strong><span id="cadMiniSize">—</span></div><canvas id="cadMini" class="cad-mini" aria-label="블록 미니맵"></canvas>
+        <div class="cad-floating cad-left"><details id="cadMiniPanel" open><summary class="cad-mini-head"><strong>미니맵</strong><span id="cadMiniSize">—</span></summary><canvas id="cadMini" class="cad-mini" aria-label="블록 미니맵"></canvas></details>
           <details class="cad-blocks"><summary>열린 블록 · 크기</summary><div id="cadBlockList" class="cad-block-list"></div>
             <div class="cad-size"><input id="cadWidth" type="number" min="1" max="64" aria-label="블록 가로"><span>×</span><input id="cadHeight" type="number" min="1" max="64" aria-label="블록 세로"><button id="cadResize" class="cad-btn" type="button">적용</button></div></details>
         </div>
         <details class="cad-floating cad-help" open><summary>명령어 예시</summary><p>b 벽 · p 기둥 · d 출입구 · t · 타일<br>m 몹 · c 상자 · s 계단<br>n NPC 스폰 · r 부활 스폰 · del 지우기</p><p>명령 입력 후 Enter · 예: c n<br>휠 확대/축소 · 휠 누름 이동<br>Ctrl+C 영역 선택 · Ctrl+V 붙여넣기<br>Esc 선택 취소 · 칸 클릭으로 배치물 관리</p><p>자동 저장은 이 브라우저와 주소에만 유지됩니다. 브라우저 데이터를 지우면 사라지므로 JSON으로도 저장해 주세요.</p></details>
         <div id="cadInspector" class="cad-floating cad-inspector" hidden aria-label="선택한 칸의 배치물"></div>
         <div id="cadValidation" class="cad-floating cad-validation" hidden aria-live="polite"></div>
-        <div id="cadCommand" class="cad-floating cad-command" hidden><div id="cadSuggestions" class="cad-suggestions"></div><div class="cad-command-row"><span>›</span><input id="cadCommandInput" class="cad-input" autocomplete="off" spellcheck="false" aria-label="명령어 입력" placeholder="명령어 입력 · Enter 확정"></div></div>
+        <button id="cadKeyboard" class="cad-btn cad-keyboard" type="button" aria-controls="cadCommandInput">⌨ 키보드</button>
+        <div id="cadCommand" class="cad-floating cad-command" hidden><div id="cadSuggestions" class="cad-suggestions"></div><div class="cad-command-row"><span>›</span><input id="cadCommandInput" class="cad-input" inputmode="text" enterkeyhint="done" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="명령어 입력" placeholder="명령어 입력 · Enter 확정"><button id="cadCommandConfirm" class="cad-btn" type="button">확정</button></div></div>
       </main>
       <footer class="cad-footer"><span id="cadStatus" role="status">맵제작툴 준비</span><span id="cadAutoStatus">자동 저장 준비 중</span><span id="cadCoords">좌표 —</span></footer>
       <dialog id="cadSaveDialog" class="cad-dialog"><h2>블록 JSON 저장</h2>
@@ -108,12 +109,13 @@
         ctx.restore();drawMini();
     }
     function drawMini() {
+        el("cadMiniSize").textContent=`${block().size.width}×${block().size.height}`;
+        if(!el("cadMiniPanel").open)return;
         const d=prepareCanvas(mini,miniCtx),b=block();miniCtx.clearRect(0,0,d.width,d.height);miniCtx.fillStyle="#101b1e";miniCtx.fillRect(0,0,d.width,d.height);
         const scale=Math.min((d.width-8)/b.size.width,(d.height-8)/b.size.height),ox=(d.width-b.size.width*scale)/2,oy=(d.height-b.size.height*scale)/2;
         b.tiles.forEach((row,y)=>row.forEach((tile,x)=>{miniCtx.fillStyle=tileColors[tile];miniCtx.fillRect(ox+x*scale,oy+y*scale,Math.ceil(scale),Math.ceil(scale));}));
         b.objects.forEach(o=>{miniCtx.fillStyle=objectColors[o.type];miniCtx.fillRect(ox+(o.x+.25)*scale,oy+(o.y+.25)*scale,Math.max(2,scale*.5),Math.max(2,scale*.5));});
         const main=canvas.getBoundingClientRect(),v=state.view;miniCtx.strokeStyle="#dcf7ee";miniCtx.lineWidth=1;miniCtx.strokeRect(ox-v.x/v.scale*scale,oy-v.y/v.scale*scale,main.width/v.scale*scale,main.height/v.scale*scale);
-        el("cadMiniSize").textContent=`${b.size.width}×${b.size.height}`;
     }
     function renderInspector(){
         const root=el("cadInspector"),point=state.inspected;root.replaceChildren();root.hidden=!point;
@@ -163,6 +165,12 @@
         el("cadCommand").hidden=false;const input=el("cadCommandInput");input.value=initial;updateSuggestions();input.focus();input.setSelectionRange(input.value.length,input.value.length);
     }
     function closeCommand(){el("cadCommand").hidden=true;el("cadCommandInput").value="";canvas.focus({preventScroll:true});}
+    el("cadKeyboard").addEventListener("click",()=>{
+        if(el("cadCommand").hidden)openCommand();
+        else el("cadCommandInput").focus();
+    });
+    el("cadCommandConfirm").addEventListener("click",confirmCommand);
+    el("cadMiniPanel").addEventListener("toggle",()=>{if(el("cadMiniPanel").open && block())drawMini();});
     function confirmCommand(){
         const raw=commandText(),parts=raw.split(/\s+/),cmd=parts[0],data=commands[cmd];
         if(!data){status("알 수 없는 명령입니다. 예시를 확인해 주세요.",true);updateSuggestions();return;}

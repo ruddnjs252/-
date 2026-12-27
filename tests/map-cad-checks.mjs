@@ -17,6 +17,23 @@ export async function checkCadEditor({send,evaluate,until,navigate,url,downloadD
     assert.deepEqual(b.size,{width:18,height:18});assert.equal(b.tiles.flat().filter(t=>t==='entrance').length,8);assert.equal(b.tiles[0][0],'wall');assert.equal(b.tiles[0][8],'entrance');
     assert.equal(await evaluate(`!!document.getElementById('mePatternSelect')`),false);
     if(capture)await capture('cad-initial');
+    // 모바일 터치로 키보드를 호출하고 명령을 입력·확정한 뒤 실제 칸에 배치한다.
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    const tap=async selector=>{const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});};
+    await evaluate(`document.querySelector('.cad-help').open=false;UTUMapEditor.open()`);
+    await tap('#cadMiniPanel summary');assert.equal(await evaluate(`document.getElementById('cadMiniPanel').open`),false,'모바일에서 미니맵 접기');assert.ok(await evaluate(`document.getElementById('cadMiniPanel').getBoundingClientRect().height`)<50,'미니맵 영역 축소');
+    await tap('#cadKeyboard');assert.equal(await evaluate(`document.activeElement.id`),'cadCommandInput','터치로 키보드 입력란에 포커스');assert.equal(await evaluate(`document.getElementById('cadCommand').hidden`),false);
+    await send('Input.insertText',{text:'b'});await tap('#cadKeyboard');assert.equal(await evaluate(`document.getElementById('cadCommandInput').value`),'b','다시 눌러도 입력한 명령을 보존');assert.equal(await evaluate(`document.activeElement.id`),'cadCommandInput');
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:500,deviceScaleFactor:1,mobile:true});
+    assert.equal(await evaluate(`(()=>{const r=document.getElementById('cadCommandInput').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()`),true,'키보드로 화면이 줄어들어도 명령 입력란이 보임');
+    if(capture)await capture('cad-mobile-command');
+    await tap('#cadCommandConfirm');assert.equal(await evaluate(`document.getElementById('cadCommand').hidden`),true,'터치 확정으로 명령 선택');
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await evaluate('UTUMapEditor.open()');
+    const mobileCell=await point(9,9);await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[mobileCell]});await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.equal((await current()).tiles[9][9],'wall','터치로 선택한 벽을 배치');await evaluate(`document.getElementById('cadUndo').click();UTUMapEditor.cancelSelection()`);assert.equal((await current()).tiles[9][9],'floor');
+    await tap('#cadMiniPanel summary');await until(`document.getElementById('cadMiniPanel').open && document.getElementById('cadMini').width>1`);assert.ok(await evaluate(`document.getElementById('cadMini').getBoundingClientRect().height`)>0,'미니맵 펼치기 및 다시 그리기');
+    if(capture)await capture('cad-mobile');
+    await send('Emulation.setTouchEmulationEnabled',{enabled:false});await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});await evaluate(`document.querySelector('.cad-help').open=true;UTUMapEditor.open()`);
     await command('n');await cell(3,3);assert.ok((await current()).objects.some(o=>o.type==='npcSpawn'&&o.x===3&&o.y===3&&o.npc==='undecided'));
     await command('r');await cell(4,3);assert.ok((await current()).objects.some(o=>o.type==='revivalSpawn'&&o.x===4&&o.y===3));
     await command('n');await drag(7,4,9,4);assert.equal((await current()).objects.filter(o=>o.type==='npcSpawn'&&o.y===4).length,3,'NPC 직선 배치');
