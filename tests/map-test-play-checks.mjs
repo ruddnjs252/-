@@ -49,7 +49,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     const baseSize=await evaluate(`({width:mapTestState.baseWidth,height:mapTestState.baseHeight})`);
     assert.deepEqual(await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='10,4');return {type:w.type,hit:w.hit}})()`),{type:'pillar',hit:{x:649.6,y:294.4,w:44.8,h:25.6}},'기둥 설정이 테스트 맵에 적용');
     const visual=await evaluate(`(()=>{const wall=mapTestState.walls.find(w=>w.id==='6,4'),x=wall.tile.x+32,y=wall.tile.y+8,r=24;
-        const before=UTUWall.revealInfo([wall],x,wall.tile.y-1,r),inside=UTUWall.revealInfo([wall],x,y,r),clamped=UTUWall.revealInfo([wall],x,wall.hit.y-1,r);
+        const before=UTUWall.revealInfo([wall],x,wall.visual.y-1,r),inside=UTUWall.revealInfo([wall],x,y,r),clamped=UTUWall.revealInfo([wall],x,wall.hit.y-1,r);
         player.x=x;player.y=y;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame([wall],x,y,1,i*100);gameLoop();
         return {before,inside,clamped,collision:checkObstacleCollision(x-player.width/2,y-player.height/2)}})()`);
     assert.equal(visual.before,null,'벽 뒤 진입 전에는 소멸하지 않음');assert.equal(visual.inside.y,4*64+8);assert.equal(visual.clamped.y+24,4*64+32);assert.equal(visual.collision,false,'벽 뒤 그림 위에 설 수 있음');
@@ -57,8 +57,12 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     const pillarVisual=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='10,4');player.x=w.tile.x+32;player.y=w.tile.y+8;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100);gameLoop();return {active:!!UTUWall.revealInfo([w],player.x,player.y,82),solid:checkObstacleCollision(player.x-player.width/2,player.y-player.height/2)}})()`);
     assert.equal(pillarVisual.active,true,'기둥 뒤에서도 소멸 조건 적용');assert.equal(pillarVisual.solid,false,'기둥 히트박스 밖에 설 수 있음');
     if(capture)await capture('map-test-pillar-reveal');
-    const torsoGate=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4'),x=w.tile.x+32,inside=y=>{const p=getPlayerTorsoPoint(x,y);return !!UTUWall.revealInfo([w],p.x,p.y,82,y,p.radius)};const damage=getPlayerDamageHitbox(x,w.tile.y+8);return {partial:inside(w.tile.y+4),whole:inside(w.tile.y+8),damageOutside:damage.y<w.tile.y}})()`);
-    assert.deepEqual(torsoGate,{partial:false,whole:true,damageOutside:true},'피해 범위 일부가 벽 밖이어도 몸통 점 전체만 들어오면 소멸');
+    const torsoGate=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4'),x=w.tile.x+32,inside=y=>{const p=getPlayerTorsoPoint(x,y);return !!UTUWall.revealInfo([w],p.x,p.y,82,y,p.radius)};const y=w.visual.y+7,foot=getPlayerFootHitbox(x,y);return {partial:inside(w.visual.y+6),whole:inside(y),gap:w.hit.y-(foot.y+foot.h)}})()`);
+    assert.equal(torsoGate.partial,false,'몸통 점 일부만 벽 그림에 들어가면 소멸하지 않음');assert.equal(torsoGate.whole,true,'몸통 점 전체가 벽 그림에 들어가면 소멸');assert.ok(torsoGate.gap>40,'발이 히트박스에 닿기 훨씬 전부터 소멸');
+    await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4');player.x=w.tile.x+32;player.y=w.visual.y+4;keys={};UTUWall.reset()})()`);
+    await press('KeyS','s','down');await frames(2);await press('KeyS','s','up');
+    const earlyWalk=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4'),p=getPlayerTorsoPoint(),f=getPlayerFootHitbox();return {active:!!UTUWall.revealInfo([w],p.x,p.y,82,player.y,p.radius),gap:w.hit.y-(f.y+f.h)}})()`);
+    assert.ok(earlyWalk.active&&earlyWalk.gap>35,'실제 이동으로 벽 그림 뒤에 들어가면 발이 닿기 전에 소멸 조건 활성');
     await evaluate(`player.x=6.5*64;player.y=4*64+88;keys={};`);await press('KeyW','w','down');await frames(35);await press('KeyW','w','up');
     const frontWall=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4');return {foot:getPlayerFootHitbox(),body:getPlayerDamageHitbox(),wall:w.hit}})()`);
     assert.ok(frontWall.foot.y>=frontWall.wall.y+frontWall.wall.h-0.001,'벽 앞에서 발이 벽을 넘지 않음');
@@ -69,7 +73,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await evaluate(`player.x=6.5*64;player.y=4*64-8;keys={};`);await press('KeyS','s','down');await frames(20);await press('KeyS','s','up');
     const behindWall=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4'),p=getPlayerTorsoPoint();return {foot:getPlayerFootHitbox(),wall:w.hit,active:!!UTUWall.revealInfo([w],p.x,p.y,82,player.y,p.radius)}})()`);
     assert.ok(behindWall.foot.y+behindWall.foot.h<=behindWall.wall.y+0.001,'벽 뒤에서도 발이 벽을 넘지 않음');assert.equal(behindWall.active,true,'벽 뒤 몸통 점이 들어오면 즉시 소멸 조건 활성');
-    const immediate=await evaluate(`(()=>{const w=mapTestState.walls,p=getPlayerTorsoPoint(),out={...p,y:4*64-3};UTUWall.reset();UTUWall.prepareFrame(w,player.x,player.y,1,100,player.y,28,46,out);const f=UTUWall.prepareFrame(w,player.x,player.y,1,116,player.y,28,46,p);return {progress:f.reveal,bottom:f.cut?.y+f.cut?.radius,line:f.cut?.line}})()`);
+    const immediate=await evaluate(`(()=>{const w=mapTestState.walls,p=getPlayerTorsoPoint(),out={...p,y:4*64-41};UTUWall.reset();UTUWall.prepareFrame(w,player.x,player.y,1,100,player.y,28,46,out);const f=UTUWall.prepareFrame(w,player.x,player.y,1,116,player.y,28,46,p);return {progress:f.reveal,bottom:f.cut?.y+f.cut?.radius,line:f.cut?.line}})()`);
     assert.ok(immediate.progress>0,'몸통 점이 완전히 들어온 첫 프레임부터 소멸 시작');assert.ok(immediate.bottom<=immediate.line+0.001,'소멸 원은 벽 히트박스 윗선을 넘지 않음');
     if(capture){await click('#mapTestHitboxes');await evaluate(`(()=>{const p=getPlayerTorsoPoint();UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100,player.y,28,46,p);gameLoop()})()`);await capture('map-test-behind-torso');await click('#mapTestHitboxes');}
     await evaluate('UTUWall.reset();player.x=288;player.y=288;keys={}');

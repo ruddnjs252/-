@@ -109,10 +109,10 @@ const UTUWall = (() => {
     function setSpeed(value){speed=Math.max(config.minFadeSpeed,Math.min(config.maxFadeSpeed,Number(value)||config.fadeSpeed));}
     function revealInfo(walls,x,y,radius,bodyY=y,pointRadius=0) {
         // 점의 면적 전체가 벽 뒤에 있어야 합니다. 이웃한 벽의 이음매는 하나의 영역으로 취급합니다.
-        const behindAt=(px,py)=>walls.some(w=>pointIn(w.tile||w.visual,px,py)&&py<w.hit.y);
+        const behindAt=(px,py)=>walls.some(w=>pointIn(w.visual||w.tile,px,py)&&py<w.hit.y);
         const points=pointRadius>0?[[-pointRadius,-pointRadius],[pointRadius,-pointRadius],[-pointRadius,pointRadius],[pointRadius,pointRadius]]:[[0,0]];
         if(!points.every(([dx,dy])=>behindAt(x+dx,y+dy)))return null;
-        const behind=walls.filter(w=>pointIn(w.tile||w.visual,x,y)&&y<w.hit.y).sort((a,b)=>a.hit.y-b.hit.y)[0];
+        const behind=walls.filter(w=>pointIn(w.visual||w.tile,x,y)&&y<w.hit.y).sort((a,b)=>a.hit.y-b.hit.y)[0];
         return behind ? {x,y:Math.min(bodyY,behind.hit.y-radius),radius,line:behind.hit.y} : null;
     }
     // 벽 뒤 판정은 충돌 중심, 원의 중심은 화면에 그린 몸 중심을 사용합니다.
@@ -124,7 +124,7 @@ const UTUWall = (() => {
         if(reveal<=0&&!info)lastInfo=null;
         // 떠난 직후에도 원이 줄어들도록 마지막 경계를 유지합니다.
         const current=info||(lastInfo?{...lastInfo,x,y:Math.min(bodyY,lastInfo.line-radius)}:null);
-        const cut=current&&reveal>0?{...current,radius:radius*reveal}:null;
+        const cut=current&&reveal>0?{...current,y:Math.min(bodyY,current.line-radius*reveal),radius:radius*reveal}:null;
         const range=Math.max(radius,bodyHeight*scale)+4;
         const foreground=walls.filter(w=>y<=w.hit.y&&w.visual.x<x+range&&w.visual.x+w.visual.w>x-range&&w.visual.y<bodyY+range&&w.visual.y+w.visual.h>bodyY-range);
         return {foreground,foregroundSet:new Set(foreground),cut,reveal,body:{x:x-bodyWidth*scale/2,y:bodyY-bodyHeight*scale/2,w:bodyWidth*scale,h:bodyHeight*scale}};

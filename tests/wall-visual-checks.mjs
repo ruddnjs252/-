@@ -9,9 +9,12 @@ export async function checkWallVisual({evaluate}) {
         const paint=frame=>{g.setTransform(1,0,0,1,0,0);g.fillStyle='#00aa00';g.fillRect(0,0,c.width,c.height);g.translate(80,90);UTUWall.drawBackground(g,walls,frame);g.fillStyle='#ff0000';g.fillRect(38,-14,20,35);UTUWall.drawForeground(g,frame);return {floor:sample(72,0),otherHitbox:sample(78,20),ownHitbox:sample(48,40),body:sample(48,8),outside:sample(20,-1)};};
         UTUWall.reset();let frame=UTUWall.prepareFrame(walls,48,8,1,100,-1,46,46);const before=paint(frame);
         for(let i=2;i<=8;i++)frame=UTUWall.prepareFrame(walls,48,8,1,i*100,-1,46,46);const open=paint(frame);
-        frame=UTUWall.prepareFrame(walls,48,-1,1,900,-10,46,46);const closing=paint(frame),closingAmount=frame.reveal;
-        for(let i=10;i<=17;i++)frame=UTUWall.prepareFrame(walls,48,-1,1,i*100,-10,46,46);const closed=paint(frame);
-        UTUWall.reset();return {before,open,closing,closed,closingAmount};
+        frame=UTUWall.prepareFrame(walls,48,-39,1,900,-48,46,46);const closing=paint(frame),closingAmount=frame.reveal;
+        for(let i=10;i<=17;i++)frame=UTUWall.prepareFrame(walls,48,-39,1,i*100,-48,46,46);const closed=paint(frame);
+        UTUWall.reset();const upper=walls[0],upperFrame=(torso,time)=>UTUWall.prepareFrame([upper],32,-31,1,time,-40,28,46,{x:32,y:torso,radius:2});
+        const upperPaint=frame=>{g.setTransform(1,0,0,1,0,0);g.fillStyle='#00aa00';g.fillRect(0,0,c.width,c.height);g.translate(80,90);UTUWall.drawBackground(g,[upper],frame);UTUWall.drawForeground(g,frame);return {edge:sample(32,-37),hit:sample(32,40)}};
+        const upperBefore=upperPaint(upperFrame(-39,100)),upperAfter=upperPaint(upperFrame(-36,200));
+        UTUWall.reset();return {before,open,closing,closed,closingAmount,upperBefore,upperAfter};
     })()`);
     assert.ok(result.open.floor[1]>result.before.floor[1]+50,'소멸한 부분에서 바닥이 실제로 드러남');
     assert.deepEqual(result.open.otherHitbox,result.before.otherHitbox,'높이가 다른 이웃 벽의 히트박스는 지우지 않음');
@@ -20,5 +23,7 @@ export async function checkWallVisual({evaluate}) {
     assert.ok(result.closingAmount>0&&result.closingAmount<1,'벽을 벗어난 뒤에도 서서히 복구');
     assert.ok(result.closing.floor[1]>result.closed.floor[1]+10,'복구 중 원이 남아 있음');
     assert.deepEqual(result.closed.floor,result.before.floor,'복구가 끝나면 벽이 돌아옴');
+    assert.ok(result.upperAfter.edge[1]>result.upperBefore.edge[1]+20,'발이 닿기 전 벽 그림 위쪽에서 실제로 소멸 시작');
+    assert.deepEqual(result.upperAfter.hit,result.upperBefore.hit,'일찍 시작해도 히트박스 그림은 보존');
     console.log('벽 소멸 픽셀 검사 통과: 바닥·몸 노출, 서로 다른 히트박스 보호, 부드러운 복구');
 }
