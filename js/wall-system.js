@@ -2,7 +2,7 @@
 const UTU_WALL_CONFIG = Object.freeze({
     tileSize: 64, defaultBox: Object.freeze({left: 0, top: 0.5, width: 1, height: 0.5}),
     cornerRadius: 8, fadeSeconds: 0.65, fadeSpeed: 1, minFadeSpeed: 0.2, maxFadeSpeed: 3,
-    revealRadius: 24, dotSpacing: 6, dotSize: 1.4, dotBand: 7, legacySegment: 30
+    revealRadius: 82, dotSpacing: 10, dotSize: 2.5, wallHeight: 38, legacySegment: 30
 });
 
 const UTUWall = (() => {
@@ -16,7 +16,8 @@ const UTUWall = (() => {
         block.tiles.forEach((row,y)=>row.forEach((type,x)=>{
             if(!isWall(type))return;
             const box=properties.get(`${x},${y}`)||config.defaultBox;
-            walls.push({id:`${x},${y}`,type,visual:{x:x*size,y:y*size,w:size,h:size},
+            const height=config.wallHeight*size/config.tileSize;
+            walls.push({id:`${x},${y}`,type,tile:{x:x*size,y:y*size,w:size,h:size},visual:{x:x*size,y:y*size-height,w:size,h:size+height},
                 hit:{x:(x+box.left)*size,y:(y+box.top)*size,w:box.width*size,h:box.height*size}});
         }));
         return walls;
@@ -28,10 +29,11 @@ const UTUWall = (() => {
             if(rect.h>rect.w){
                 for(let offset=0;offset<rect.h;offset+=config.legacySegment){
                     const h=Math.min(config.legacySegment,rect.h-offset),hit={x:rect.x,y:rect.y+offset,w:rect.w,h};
-                    walls.push({id:`d${index}:${offset}`,type:"wall",hit,visual:{x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment}});
+                    const tile={x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment};
+                    walls.push({id:`d${index}:${offset}`,type:"wall",hit,tile,visual:{...tile}});
                 }
             }else{
-                const hit={...rect};walls.push({id:`d${index}`,type:"wall",hit,visual:{x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment}});
+                const hit={...rect},tile={x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment};walls.push({id:`d${index}`,type:"wall",hit,tile,visual:{...tile}});
             }
         });
         return walls;
@@ -85,36 +87,71 @@ const UTUWall = (() => {
         }
         return {x:px,y:py};
     }
-    let reveal=0,lastTime=0,speed=config.fadeSpeed;
-    function reset(){reveal=0;lastTime=0;speed=config.fadeSpeed;}
+    let reveal=0,lastTime=0,speed=config.fadeSpeed,lastInfo=null;
+    let cutCanvas=null,maskCanvas=null;
+    function reset(){reveal=0;lastTime=0;speed=config.fadeSpeed;lastInfo=null;}
     function setSpeed(value){speed=Math.max(config.minFadeSpeed,Math.min(config.maxFadeSpeed,Number(value)||config.fadeSpeed));}
-    function revealInfo(walls,x,y,radius) {
-        const behind=walls.find(w=>pointIn(w.visual,x,y)&&y<w.hit.y);
-        return behind ? {x,y:Math.min(y,behind.hit.y-radius),radius,line:behind.hit.y} : null;
+    function revealInfo(walls,x,y,radius,bodyY=y) {
+        const behind=walls.find(w=>pointIn(w.tile||w.visual,x,y)&&y<w.hit.y);
+        return behind ? {x,y:Math.min(bodyY,behind.hit.y-radius),radius,line:behind.hit.y} : null;
     }
-    // 플레이어를 그린 뒤 벽 전경만 다시 그려 소멸 부분이 몸을 가리지 않게 합니다.
-    function drawForeground(ctx,walls,x,y,scale,now) {
-        const radius=config.revealRadius*scale,info=revealInfo(walls,x,y,radius);
+    // 벽 뒤 판정은 충돌 중심, 원의 중심은 화면에 그린 몸 중심을 사용합니다.
+    function prepareFrame(walls,x,y,scale,now,bodyY=y,bodyWidth=32,bodyHeight=46) {
+        const radius=config.revealRadius*scale,info=revealInfo(walls,x,y,radius,bodyY);
         const dt=lastTime?Math.max(0,Math.min((now-lastTime)/1000,0.1)):0;lastTime=now;
         reveal=Math.max(0,Math.min(1,reveal+(info?1:-1)*dt*speed/config.fadeSeconds));
-        const near=walls.filter(w=>y<=w.hit.y&&w.visual.x<x+radius*2&&w.visual.x+w.visual.w>x-radius*2&&w.visual.y<y+radius*2&&w.visual.y+w.visual.h>y-radius*2);
-        for(const wall of near){
-            const v=wall.visual;
-            ctx.save();ctx.beginPath();ctx.rect(v.x,v.y,v.w,v.h);ctx.clip();
-            if(info&&reveal>0&&Math.abs(wall.hit.y-info.line)<epsilon){
-                ctx.save();ctx.beginPath();ctx.rect(v.x,v.y,v.w,v.h);ctx.moveTo(info.x+info.radius,info.y);ctx.arc(info.x,info.y,info.radius,0,Math.PI*2,true);ctx.clip("evenodd");drawWall(ctx,wall);ctx.restore();
-                ctx.save();ctx.beginPath();ctx.arc(info.x,info.y,info.radius,0,Math.PI*2);ctx.clip();ctx.globalAlpha=1-reveal;drawWall(ctx,wall);ctx.restore();
-                ctx.save();ctx.beginPath();ctx.arc(info.x,info.y,info.radius,0,Math.PI*2);ctx.clip();ctx.globalAlpha=reveal*0.65;ctx.fillStyle="#abb3bb";
-                const gap=config.dotSpacing,band=config.dotBand;
-                for(let py=Math.floor((info.y-info.radius)/gap)*gap;py<=info.y+info.radius;py+=gap)for(let px=Math.floor((info.x-info.radius)/gap)*gap;px<=info.x+info.radius;px+=gap){
-                    const dx=px-info.x,dy=py-info.y,d=Math.hypot(dx,dy);
-                    if(d>info.radius-band&&d<info.radius&&(dy>0||Math.abs(dx)>info.radius*0.65)&&py<info.line)ctx.fillRect(px,py,config.dotSize,config.dotSize);
-                }
-                ctx.restore();
-            }else drawWall(ctx,wall);
-            ctx.restore();
+        if(info)lastInfo=info;
+        if(reveal<=0&&!info)lastInfo=null;
+        // 떠난 직후에도 원이 줄어들도록 마지막 경계를 유지합니다.
+        const current=info||(lastInfo?{...lastInfo,x,y:Math.min(bodyY,lastInfo.line-radius)}:null);
+        const cut=current&&reveal>0?{...current,radius:radius*reveal}:null;
+        const range=Math.max(radius,bodyHeight*scale)+4;
+        const foreground=walls.filter(w=>y<=w.hit.y&&w.visual.x<x+range&&w.visual.x+w.visual.w>x-range&&w.visual.y<bodyY+range&&w.visual.y+w.visual.h>bodyY-range);
+        return {foreground,foregroundSet:new Set(foreground),cut,reveal,body:{x:x-bodyWidth*scale/2,y:bodyY-bodyHeight*scale/2,w:bodyWidth*scale,h:bodyHeight*scale}};
+    }
+    // 플레이어 뒤에 놓일 벽은 바닥 위에 먼저 그립니다. 전경 벽은 아직 그리지 않습니다.
+    function drawBackground(ctx,walls,frame) {
+        for(const wall of walls)if(!frame?.foregroundSet.has(wall))drawWall(ctx,wall);
+    }
+    // 전경만 임시 캔버스에 그려 지우므로 벽 뒤 바닥과 플레이어가 모두 보입니다.
+    function drawForeground(ctx,frame) {
+        if(!frame)return;
+        const {foreground,cut,body}=frame;
+        if(!cut||cut.radius<0.1){for(const wall of foreground)drawWall(ctx,wall);return;}
+        const r=cut.radius,pad=2,left=Math.floor(cut.x-r-pad),top=Math.floor(cut.y-r-pad),width=Math.ceil(cut.x+r+pad)-left,height=Math.ceil(cut.y+r+pad)-top;
+        for(const wall of foreground){
+            const v=wall.visual;ctx.save();ctx.beginPath();ctx.rect(v.x,v.y,v.w,v.h);ctx.rect(left,top,width,height);ctx.clip("evenodd");drawWall(ctx,wall);ctx.restore();
         }
+        if(!cutCanvas){cutCanvas=document.createElement("canvas");maskCanvas=document.createElement("canvas");}
+        if(cutCanvas.width!==width||cutCanvas.height!==height){cutCanvas.width=maskCanvas.width=width;cutCanvas.height=maskCanvas.height=height;}
+        const layer=cutCanvas.getContext("2d"),mask=maskCanvas.getContext("2d");
+        layer.setTransform(1,0,0,1,0,0);layer.clearRect(0,0,width,height);layer.translate(-left,-top);
+        for(const wall of foreground)drawWall(layer,wall);
+        mask.setTransform(1,0,0,1,0,0);mask.clearRect(0,0,width,height);mask.translate(-left,-top);
+        const gradient=mask.createRadialGradient(cut.x,cut.y,r*0.62,cut.x,cut.y,r);
+        gradient.addColorStop(0,"rgba(0,0,0,1)");gradient.addColorStop(0.8,"rgba(0,0,0,0.98)");gradient.addColorStop(1,"rgba(0,0,0,0)");
+        mask.fillStyle=gradient;mask.beginPath();mask.arc(cut.x,cut.y,r,0,Math.PI*2);mask.fill();
+        // 이웃 타일을 포함한 모든 히트박스는 지우지 않습니다.
+        mask.globalCompositeOperation="destination-out";mask.fillStyle="#000";
+        for(const wall of foreground){const h=wall.hit;mask.fillRect(h.x,h.y,h.w,h.h);}
+        mask.globalCompositeOperation="source-over";
+        layer.setTransform(1,0,0,1,0,0);layer.globalCompositeOperation="destination-out";layer.drawImage(maskCanvas,0,0);layer.globalCompositeOperation="source-over";
+        layer.translate(-left,-top);
+        const gap=config.dotSpacing,inner=r*0.76,outer=r*1.03;
+        layer.save();
+        for(const protectedArea of [...foreground.map(w=>w.hit),body]){
+            layer.beginPath();layer.rect(left,top,width,height);layer.rect(protectedArea.x,protectedArea.y,protectedArea.w,protectedArea.h);layer.clip("evenodd");
+        }
+        for(let py=Math.floor((cut.y-outer)/gap)*gap;py<=cut.y+outer;py+=gap)for(let px=Math.floor((cut.x-outer)/gap)*gap;px<=cut.x+outer;px+=gap){
+            const dx=px-cut.x,dy=py-cut.y,d=Math.hypot(dx,dy),angle=Math.atan2(dy,dx)*180/Math.PI;
+            if(d<inner||d>outer||(angle< -24&&angle> -156)||pointIn(body,px,py))continue;
+            if(!foreground.some(w=>pointIn(w.visual,px,py))||foreground.some(w=>pointIn(w.hit,px,py)))continue;
+            const weight=(d-inner)/(outer-inner),dot=config.dotSize*(0.3+0.85*weight)*(0.55+0.45*frame.reveal);
+            layer.fillStyle=`rgba(105,115,130,${(0.3+0.64*weight)*frame.reveal})`;layer.beginPath();layer.arc(px,py,dot,0,Math.PI*2);layer.fill();
+        }
+        layer.restore();
+        layer.setTransform(1,0,0,1,0,0);ctx.drawImage(cutCanvas,left,top);
     }
     function drawWall(ctx,wall){const v=wall.visual;ctx.fillStyle=wall.type==="pillar"?"#363949":"#272a36";ctx.fillRect(v.x,v.y,v.w,v.h);ctx.strokeStyle="#495066";ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,v.w-2,v.h-2);}
-    return Object.freeze({config,isWall,buildBlock,buildDungeon,collides,move,revealInfo,drawWall,drawForeground,reset,setSpeed});
+    return Object.freeze({config,isWall,buildBlock,buildDungeon,collides,move,revealInfo,prepareFrame,drawBackground,drawWall,drawForeground,reset,setSpeed});
 })();

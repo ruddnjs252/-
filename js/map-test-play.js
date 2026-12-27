@@ -182,7 +182,7 @@ function damageMapTestGoblin(damage,gob,hitOptions) {
     if(gob.hp>0 && typeof triggerGoblinHitVisual==="function")triggerGoblinHitVisual(gob,hitOptions);
     if(gob.hp===0){gob.active=false;if(player.lockedTarget===gob)player.lockedTarget=null;}
 }
-function drawMapTestWorld(context) {
+function drawMapTestWorld(context,wallFrame) {
     const block=mapTestState.block,size=MAP_TEST_TILE_SIZE;
     context.save();context.fillStyle="#292e30";context.fillRect(0,0,mapTestState.width,mapTestState.height);
     for(let y=0;y<block.size.height;y++)for(let x=0;x<block.size.width;x++){
@@ -190,7 +190,7 @@ function drawMapTestWorld(context) {
         if(UTUWall.isWall(tile)){context.fillStyle="#343b38";context.fillRect(px,py,size,size);}
         else {context.fillStyle=tile==="entrance"?"#83693f":"#343b38";context.fillRect(px,py,size,size);context.strokeStyle="#52605a";context.lineWidth=1;context.strokeRect(px,py,size,size);}
     }
-    for(const wall of mapTestState.walls)UTUWall.drawWall(context,wall);
+    UTUWall.drawBackground(context,mapTestState.walls,wallFrame);
     context.textAlign="center";context.textBaseline="middle";context.font="bold 11px sans-serif";
     for(const object of block.objects){
         if(object.type==="mobSpawn")continue;

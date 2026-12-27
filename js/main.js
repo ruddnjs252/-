@@ -412,6 +412,11 @@
                 camera.y = smallTestMap && activeBounds.height < viewH ? (activeBounds.height - viewH) / 2 : Math.max(0, Math.min(camera.y, activeBounds.height - viewH));
             }
 
+            const wallScene = gameState === "playing" && (currentMap === "dungeon" || (typeof isMapTestPlay === "function" && isMapTestPlay()));
+            const wallScale = typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1;
+            const wallBodyY = pCenterY + (PLAYER_FOOT_OFFSET - PLAYER_RENDER_HEIGHT / 2 - getPlayerPose().height) * wallScale;
+            const wallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,performance.now(),wallBodyY,PLAYER_RENDER_HEIGHT,PLAYER_RENDER_HEIGHT) : null;
+
             // === [월드 렌더링 시작 (카메라 줌인 스케일 적용)] ===
             ctx.save();
             ctx.scale(curZoom, curZoom);
@@ -429,7 +434,7 @@
 
             // 길드 오브젝트
             if (typeof isMapTestPlay === "function" && isMapTestPlay()) {
-                drawMapTestWorld(ctx);
+                drawMapTestWorld(ctx,wallFrame);
             } else if (isPracticeRoom()) {
                 drawPracticeWorld(ctx);
             } else if (currentMap === "guild" && typeof MAP_DATA !== "undefined") {
@@ -450,7 +455,7 @@
             // 던전 맵 오브젝트 (미로 벽, 보물 상자, 포탈, 다수 고블린)
             else if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
                 // 1. 던전 임시 미로 벽 렌더링
-                for(const wall of getDungeonWallGeometry())UTUWall.drawWall(ctx,wall);
+                UTUWall.drawBackground(ctx,getDungeonWallGeometry(),wallFrame);
 
                 // 2. 던전 귀환 포탈 렌더링
                 if (MAP_DATA.dungeon.portal) {
@@ -982,9 +987,7 @@
                 }
             }
 
-            if(gameState === "playing" && (currentMap === "dungeon" || (typeof isMapTestPlay === "function" && isMapTestPlay()))) {
-                UTUWall.drawForeground(ctx,getActiveWallGeometry(),pCenterX,pCenterY,characterScale,performance.now());
-            }
+            if(wallFrame)UTUWall.drawForeground(ctx,wallFrame);
 
             // ★ [던전 60도 부채꼴 시야각 제한 및 암흑 마스킹 효과 (투명도 부여: 0.75)]
             if (isVisionEnabled() && gameState === "playing") {

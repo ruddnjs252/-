@@ -27,13 +27,14 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
     const dungeonWall=await evaluate(`(()=>{const original=JSON.stringify(MAP_DATA.dungeon.walls),active=MAP_DATA.dungeon.goblins.map(g=>g.active);MAP_DATA.dungeon.goblins.forEach(g=>g.active=false);
         player.x=1200;player.y=1445;keys={w:true};for(let i=0;i<20;i++)gameLoop();const front={y:player.y,reveal:!!UTUWall.revealInfo(getDungeonWallGeometry(),player.x,player.y,24)};
         player.x=1200;player.y=1340;keys={s:true};for(let i=0;i<20;i++)gameLoop();keys={};const behind={y:player.y,reveal:!!UTUWall.revealInfo(getDungeonWallGeometry(),player.x,player.y,24),collision:checkObstacleCollision(player.x-player.width/2,player.y-player.height/2)};
-        UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.drawForeground(ctx,getDungeonWallGeometry(),player.x,player.y,1,i*100);gameLoop();
+        UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,i*100);gameLoop();
         MAP_DATA.dungeon.goblins.forEach((g,i)=>g.active=active[i]);return {front,behind,unchanged:original===JSON.stringify(MAP_DATA.dungeon.walls)}})()`);
     assert.ok(dungeonWall.front.y>=1431.9&&!dungeonWall.front.reveal,'던전 벽 앞 충돌과 소멸 금지');
     assert.ok(dungeonWall.behind.y<=1358.1&&dungeonWall.behind.y>=1350&&dungeonWall.behind.reveal&&!dungeonWall.behind.collision,'던전 벽 뒤 표시 영역과 히트박스');
     assert.equal(dungeonWall.unchanged,true,'던전 원본 벽 배치 유지');
     if(capture)await capture('dungeon-wall-reveal');
-    await evaluate('UTUWall.reset()');
+    const resetOnTravel=await evaluate(`(()=>{UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,i*100);returnToGuild();enterDungeon();return UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,900).cut})()`);
+    assert.equal(resetOnTravel,null,'던전 재입장 시 이전 소멸 상태를 복원하지 않음');
     const visibility = await checkDungeonVisibility({ send, evaluate, capture });
     await evaluate(`returnToGuild(); document.activeElement?.blur();
         window.__motionClock=0; playerMotionTime=0;

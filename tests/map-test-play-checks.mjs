@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {checkWallVisual} from './wall-visual-checks.mjs';
 
 export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}) {
     const click=async selector=>{const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('대상 없음');e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});};
@@ -24,7 +25,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await command('c n');await cell(9,10);
     await command('s right');await cell(10,10);
     await command('n');await cell(11,10);
-    await command('b');await cell(6,4);
+    await command('b');await cell(6,4);await cell(7,4);
     await command('p');await cell(10,4);await press('Escape','Escape');await cell(10,4);
     await evaluate(`document.querySelector('[aria-label="히트박스 가로"]').value='70';document.querySelector('[aria-label="히트박스 세로"]').value='40'`);
     await click('#cadInspector button');
@@ -39,6 +40,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('gameState'),'playing');assert.equal(await evaluate('currentMap'),'mapTest');
     assert.deepEqual(await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>getComputedStyle(layer).display)`),['none','none','none'],'게임 화면 위 인트로 레이어 숨김');
     assert.equal(await evaluate('isMapTestPlay()'),true);assert.equal(await evaluate('mapTestState.block===UTUMapEditor.getCurrentBlock()'),false);
+    await checkWallVisual({evaluate});
     assert.deepEqual(await evaluate('({x:player.x,y:player.y})'),{x:288,y:288},'부활 스폰에서 시작');
     const goblins=await evaluate('getCombatEnemies().map(g=>({x:g.x,y:g.y,name:g.name,active:g.active}))');
     assert.equal(goblins.length,2);assert.deepEqual({x:goblins[0].x,y:goblins[0].y},{x:800,y:672});assert.match(goblins[1].name,/임시/);
@@ -46,12 +48,15 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI})`),{scale:1,vision:false,ai:true},'테스트 설정 기본값');
     const baseSize=await evaluate(`({width:mapTestState.baseWidth,height:mapTestState.baseHeight})`);
     assert.deepEqual(await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='10,4');return {type:w.type,hit:w.hit}})()`),{type:'pillar',hit:{x:649.6,y:294.4,w:44.8,h:25.6}},'기둥 설정이 테스트 맵에 적용');
-    const visual=await evaluate(`(()=>{const wall=mapTestState.walls.find(w=>w.id==='6,4'),x=wall.visual.x+32,y=wall.visual.y+8,r=UTU_WALL_CONFIG.revealRadius;
-        const before=UTUWall.revealInfo([wall],x,wall.visual.y-1,r),inside=UTUWall.revealInfo([wall],x,y,r),clamped=UTUWall.revealInfo([wall],x,wall.hit.y-1,r);
-        player.x=x;player.y=y;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.drawForeground(ctx,[wall],x,y,1,i*100);gameLoop();
+    const visual=await evaluate(`(()=>{const wall=mapTestState.walls.find(w=>w.id==='6,4'),x=wall.tile.x+32,y=wall.tile.y+8,r=24;
+        const before=UTUWall.revealInfo([wall],x,wall.tile.y-1,r),inside=UTUWall.revealInfo([wall],x,y,r),clamped=UTUWall.revealInfo([wall],x,wall.hit.y-1,r);
+        player.x=x;player.y=y;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame([wall],x,y,1,i*100);gameLoop();
         return {before,inside,clamped,collision:checkObstacleCollision(x-player.width/2,y-player.height/2)}})()`);
     assert.equal(visual.before,null,'벽 뒤 진입 전에는 소멸하지 않음');assert.equal(visual.inside.y,4*64+8);assert.equal(visual.clamped.y+24,4*64+32);assert.equal(visual.collision,false,'벽 뒤 그림 위에 설 수 있음');
     if(capture)await capture('map-test-wall-reveal');
+    const pillarVisual=await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='10,4');player.x=w.tile.x+32;player.y=w.tile.y+8;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100);gameLoop();return {active:!!UTUWall.revealInfo([w],player.x,player.y,82),solid:checkObstacleCollision(player.x-player.width/2,player.y-player.height/2)}})()`);
+    assert.equal(pillarVisual.active,true,'기둥 뒤에서도 소멸 조건 적용');assert.equal(pillarVisual.solid,false,'기둥 히트박스 밖에 설 수 있음');
+    if(capture)await capture('map-test-pillar-reveal');
     await evaluate('UTUWall.reset();player.x=288;player.y=288;keys={}');
     assert.match(await evaluate(`document.getElementById('mapTestRatio').textContent`),/높이 46 \/ 타일 64 · 타일 높이의 72%/);
     await click('#mapTestAI');assert.equal(await evaluate(`document.getElementById('mapTestAI').getAttribute('aria-pressed')`),'false');
@@ -149,6 +154,8 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await click('#mapTestVision');
     const stress=await evaluate(`(()=>{const start=performance.now(),near=getVisionWalls().length,total=mapTestState.visionWalls.length;gameLoop();return {elapsed:performance.now()-start,near,total}})()`);
     assert.ok(stress.near<stress.total&&stress.total>1000,'큰 맵에서는 주변 벽만 시야 계산에 사용');assert.ok(stress.elapsed<5000,`대형 맵 시야 처리가 끝나야 함: ${stress.elapsed}ms`);
+    const wallStress=await evaluate(`(()=>{mapTestState.walls=UTUWall.buildBlock(mapTestState.block);player.x=51*64+32;player.y=50*64+8;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100);const start=performance.now();gameLoop();return {elapsed:performance.now()-start,solid:mapTestCollision(player.x-player.width/2,player.y-player.height/2,player.width,player.height),active:!!UTUWall.revealInfo(mapTestState.walls,player.x,player.y,82)}})()`);
+    assert.equal(wallStress.solid,false,'대형 맵에서도 히트박스 밖에 서 있음');assert.equal(wallStress.active,true,'대형 맵에서 소멸 조건 활성');assert.ok(wallStress.elapsed<5000,`대형 맵 벽 소멸 처리가 끝나야 함: ${wallStress.elapsed}ms`);
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});await evaluate('resizeCanvas()');
     const controls=await evaluate(`['mapTestReturn','mapTestSize','mapTestVision','mapTestAI'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,left:r.left,right:r.right,top:r.top,bottom:r.bottom}})`);
     for(const rect of controls)assert.ok(rect.left>=0&&rect.right<=390&&rect.top>=0&&rect.bottom<=844,`${rect.id} 작은 화면에서 표시`);
