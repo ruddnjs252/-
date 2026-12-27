@@ -1053,6 +1053,10 @@
                 for (const gob of getCombatEnemies()) if (gob.active) drawMonsterRipples(ctx, gob);
             }
 
+            if(gameState === "playing" && typeof isMapTestPlay === "function" && isMapTestPlay()) {
+                drawMapTestHitboxes(ctx,curZoom,viewW,viewH);
+            }
+
             for (let i = floatingTexts.length - 1; i >= 0; i--) {
                 let ft = floatingTexts[i];
                 ctx.fillStyle = ft.color; ctx.globalAlpha = ft.alpha;

@@ -45,7 +45,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     const goblins=await evaluate('getCombatEnemies().map(g=>({x:g.x,y:g.y,name:g.name,active:g.active}))');
     assert.equal(goblins.length,2);assert.deepEqual({x:goblins[0].x,y:goblins[0].y},{x:800,y:672});assert.match(goblins[1].name,/임시/);
     assert.equal(await evaluate('getCurrentLootChests().length'),0,'표시용 상자는 실제 파밍 상자로 취급하지 않음');
-    assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI})`),{scale:1,vision:false,ai:true},'테스트 설정 기본값');
+    assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI,hitboxes:mapTestState.showHitboxes})`),{scale:1,vision:false,ai:true,hitboxes:false},'테스트 설정 기본값');
     const baseSize=await evaluate(`({width:mapTestState.baseWidth,height:mapTestState.baseHeight})`);
     assert.deepEqual(await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='10,4');return {type:w.type,hit:w.hit}})()`),{type:'pillar',hit:{x:649.6,y:294.4,w:44.8,h:25.6}},'기둥 설정이 테스트 맵에 적용');
     const visual=await evaluate(`(()=>{const wall=mapTestState.walls.find(w=>w.id==='6,4'),x=wall.tile.x+32,y=wall.tile.y+8,r=24;
@@ -58,6 +58,18 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(pillarVisual.active,true,'기둥 뒤에서도 소멸 조건 적용');assert.equal(pillarVisual.solid,false,'기둥 히트박스 밖에 설 수 있음');
     if(capture)await capture('map-test-pillar-reveal');
     await evaluate('UTUWall.reset();player.x=288;player.y=288;keys={}');
+    const traceHitboxes=()=>evaluate(`(()=>{const calls=[],stroke=ctx.stroke,rect=ctx.strokeRect,draw=ctx.drawImage;let mask=false;try{
+        ctx.drawImage=function(image,...args){if(image===visionMaskCanvas)mask=true;return draw.call(this,image,...args)};
+        ctx.stroke=function(...args){if(this.strokeStyle==='#ff6767')calls.push({type:'wall',afterMask:mask});return stroke.call(this,...args)};
+        ctx.strokeRect=function(x,y,w,h){if(this.strokeStyle==='#77ee9d')calls.push({type:'player',x,y,w,h,afterMask:mask});if(this.strokeStyle==='#ffda67')calls.push({type:'goblin',x,y,w,h,afterMask:mask});return rect.call(this,x,y,w,h)};
+        gameLoop();return {calls,player:{x:player.x-player.width/2,y:player.y-player.height/2,w:player.width,h:player.height}};
+        }finally{ctx.stroke=stroke;ctx.strokeRect=rect;ctx.drawImage=draw}})()`);
+    assert.deepEqual((await traceHitboxes()).calls,[],'기본값에서는 히트박스를 표시하지 않음');
+    await click('#mapTestHitboxes');assert.equal(await evaluate(`document.getElementById('mapTestHitboxes').getAttribute('aria-pressed')`),'true');assert.equal(await evaluate(`document.getElementById('mapTestHitboxLegend').hidden`),false);
+    const hitboxTrace=await traceHitboxes();assert.ok(hitboxTrace.calls.some(c=>c.type==='wall'),'벽·기둥 충돌선 표시');assert.ok(hitboxTrace.calls.filter(c=>c.type==='goblin').length===2,'살아 있는 고블린 충돌 범위 표시');
+    const playerBox=hitboxTrace.calls.find(c=>c.type==='player');assert.deepEqual({x:playerBox.x,y:playerBox.y,w:playerBox.w,h:playerBox.h},hitboxTrace.player,'플레이어 실제 충돌 크기 표시');
+    if(capture)await capture('map-test-hitboxes');
+    await click('#mapTestHitboxes');assert.deepEqual((await traceHitboxes()).calls,[],'다시 누르면 충돌선 숨김');
     assert.match(await evaluate(`document.getElementById('mapTestRatio').textContent`),/높이 46 \/ 타일 64 · 타일 높이의 72%/);
     await click('#mapTestAI');assert.equal(await evaluate(`document.getElementById('mapTestAI').getAttribute('aria-pressed')`),'false');
     const setSize=percent=>evaluate(`(()=>{const s=document.getElementById('mapTestSize');s.value='${percent}';s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
@@ -67,6 +79,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.match(await evaluate(`document.getElementById('mapTestRatio').textContent`),/높이 23 \/ 타일 64 · 타일 높이의 36%/);
     await setSize(200);assert.deepEqual(await evaluate(`({width:player.width,height:player.height,scale:mapTestState.characterScale})`),{width:baseSize.width*2,height:baseSize.height*2,scale:2});
     assert.match(await evaluate(`document.getElementById('mapTestRatio').textContent`),/높이 92 \/ 타일 64 · 타일 높이의 144%/);
+    await click('#mapTestHitboxes');const largeHitbox=await traceHitboxes();const largePlayerBox=largeHitbox.calls.find(c=>c.type==='player');assert.deepEqual({x:largePlayerBox.x,y:largePlayerBox.y,w:largePlayerBox.w,h:largePlayerBox.h},largeHitbox.player,'확대한 캐릭터의 실제 충돌 크기 표시');await click('#mapTestHitboxes');
     assert.ok(Math.abs((await spriteScale())/normalSprite-2)<0.01,'스프라이트도 충돌 크기와 함께 확대');
     if(capture)await capture('map-test-large-character');
     await evaluate(`player.x=6*64-mapTestState.baseWidth-1;player.y=4.5*64`);await press('KeyD','d','down');await frames(8);await press('KeyD','d','up');
@@ -75,6 +88,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.deepEqual(await evaluate(`({x:player.x,width:player.width,scale:mapTestState.characterScale,input:document.getElementById('mapTestSize').value})`),{x:6*64-baseSize.width/2,width:baseSize.width,scale:1,input:'100'},'벽에 겹치는 확대는 거절하고 위치를 유지');
     assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/겹쳐/);await evaluate(`player.x=288;player.y=288;player.moveDirX=1;player.moveDirY=0;player.lockedTarget=null;attackTimer=0;keys={}`);
     await click('#mapTestVision');assert.equal(await evaluate(`document.getElementById('mapTestVision').getAttribute('aria-pressed')`),'true');
+    await click('#mapTestHitboxes');const visionHitboxes=await traceHitboxes();assert.ok(visionHitboxes.calls.length>0&&visionHitboxes.calls.every(c=>c.afterMask),'60도 시야의 어둠 위에도 표시');await click('#mapTestHitboxes');
     assert.deepEqual(await evaluate(`(()=>{const x=player.x,y=player.y,r=80;return {ahead:isInsidePlayerVision(x+50,y,x,y),behind:isInsidePlayerVision(x-50,y,x,y),inside:isInsidePlayerVision(x+Math.cos(Math.PI/6-0.08)*r,y+Math.sin(Math.PI/6-0.08)*r,x,y),outside:isInsidePlayerVision(x+Math.cos(Math.PI/6+0.08)*r,y+Math.sin(Math.PI/6+0.08)*r,x,y),wall:isInsidePlayerVision(x+200,y,x,y)}})()`),{ahead:true,behind:false,inside:true,outside:false,wall:false},'60도와 벽 가림 판정');
     assert.deepEqual(await evaluate(`(()=>{const x=player.x,y=player.y;return [isMonsterVisibleToPlayer({x:x+70,y,size:30},x,y),isMonsterVisibleToPlayer({x:x-100,y,size:30},x,y),isMonsterVisibleToPlayer({x:x+200,y:y+20,size:30},x,y)]})()`),[true,false,false],'시야 밖·벽 뒤 몬스터 타깃 판정');
     const targetCheck=await evaluate(`(()=>{const list=getCombatEnemies(),saved=list.map(g=>({x:g.x,y:g.y}));try{list[0].x=player.x-100;list[0].y=player.y;list[1].x=player.x+200;list[1].y=player.y+20;player.lockedTarget=null;return selectClosestMonsterTarget()}finally{list.forEach((g,i)=>Object.assign(g,saved[i]));player.lockedTarget=null}})()`);
@@ -117,7 +131,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await evaluate(`mapTestState.block.tiles[1][1]='wall';player.exp=987;quest.current=999;myInventoryItems.push({id:'test-only'});applyDamageToGoblin(999,getCombatEnemies()[0])`);
     assert.equal((await current()).tiles[1][1],saved.tiles[1][1],'테스트 복사본 변경이 편집 블록을 건드리지 않음');
     assert.equal(await evaluate('getCombatEnemies()[0].active'),false,'테스트 고블린 사망 시 기존 던전 리스폰을 사용하지 않음');
-    await setSize(50);await click('#mapTestVision');await click('#mapTestAI');
+    await setSize(50);await click('#mapTestVision');await click('#mapTestAI');await click('#mapTestHitboxes');
     assert.deepEqual(await current(),saved,'테스트 설정은 블록 JSON에 기록되지 않음');
     await click('#mapTestReturn');
     assert.equal(await evaluate('gameState'),'mapEditor');assert.deepEqual(await current(),saved);assert.deepEqual(await evaluate('UTUMapEditor.getView()'),view,'편집 화면 시점 보존');
@@ -131,7 +145,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate(`localStorage.getItem('utu-map-editor-entrance-patterns-v1')`),'기존 패턴 그대로');
     await click('#cadUndo');assert.equal((await current()).tiles[4][10],'pillar');assert.equal((await current()).wallHitboxes?.length||0,0,'복귀 후 히트박스 되돌리기 기록 보존');await click('#cadRedo');assert.deepEqual(await current(),saved,'복귀 후 다시하기 기록 보존');
     await click('#cadNew');await click('#cadTestPlay');assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/바닥에서 시작/,'부활 스폰이 없으면 안전한 바닥 선택');
-    assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI})`),{scale:1,vision:false,ai:true},'다시 들어오면 테스트 기본값으로 초기화');
+    assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI,hitboxes:mapTestState.showHitboxes})`),{scale:1,vision:false,ai:true,hitboxes:false},'다시 들어오면 테스트 기본값으로 초기화');
     assert.deepEqual(await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>getComputedStyle(layer).display)`),['none','none','none'],'재진입해도 게임 위 인트로 레이어 숨김');
     await press('KeyI','i');assert.equal(await evaluate('gameState'),'inventory','테스트 중 인벤토리 열기');await click('#mapTestReturn');assert.equal(await evaluate('gameState'),'mapEditor');assert.equal(await evaluate(`document.getElementById('inventoryUI').style.display`),'none','인벤토리를 열어도 편집기로 안전하게 복귀');
     const {root}=await send('DOM.getDocument',{depth:1}),{nodeId}=await send('DOM.querySelector',{nodeId:root.nodeId,selector:'#cadFile'});
@@ -156,8 +170,9 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.ok(stress.near<stress.total&&stress.total>1000,'큰 맵에서는 주변 벽만 시야 계산에 사용');assert.ok(stress.elapsed<5000,`대형 맵 시야 처리가 끝나야 함: ${stress.elapsed}ms`);
     const wallStress=await evaluate(`(()=>{mapTestState.walls=UTUWall.buildBlock(mapTestState.block);player.x=51*64+32;player.y=50*64+8;keys={};UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(mapTestState.walls,player.x,player.y,1,i*100);const start=performance.now();gameLoop();return {elapsed:performance.now()-start,solid:mapTestCollision(player.x-player.width/2,player.y-player.height/2,player.width,player.height),active:!!UTUWall.revealInfo(mapTestState.walls,player.x,player.y,82)}})()`);
     assert.equal(wallStress.solid,false,'대형 맵에서도 히트박스 밖에 서 있음');assert.equal(wallStress.active,true,'대형 맵에서 소멸 조건 활성');assert.ok(wallStress.elapsed<5000,`대형 맵 벽 소멸 처리가 끝나야 함: ${wallStress.elapsed}ms`);
+    await click('#mapTestHitboxes');const debugStress=await evaluate(`(()=>{const start=performance.now();gameLoop();return performance.now()-start})()`);assert.ok(debugStress<5000,`대형 맵 히트박스 표시가 끝나야 함: ${debugStress}ms`);
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});await evaluate('resizeCanvas()');
-    const controls=await evaluate(`['mapTestReturn','mapTestSize','mapTestVision','mapTestAI'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,left:r.left,right:r.right,top:r.top,bottom:r.bottom}})`);
+    const controls=await evaluate(`['mapTestReturn','mapTestSize','mapTestVision','mapTestAI','mapTestHitboxes'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,left:r.left,right:r.right,top:r.top,bottom:r.bottom}})`);
     for(const rect of controls)assert.ok(rect.left>=0&&rect.right<=390&&rect.top>=0&&rect.bottom<=844,`${rect.id} 작은 화면에서 표시`);
     await click('#mapTestReturn');assert.deepEqual(await current(),large);assert.equal(await evaluate('JSON.stringify(MAP_DATA.dungeon)'),await evaluate('window.__mapTestDungeon'));
     return {size:'50~200% 표시·충돌·벽 겹침 방지 확인',vision:'60도 시야·벽 가림·토글·타깃 확인',ai:'정지·공격 차단과 추격·공격 재개 확인',restore:'편집 상태·플레이어·모든 기존 맵 보존',edge:`64×64 및 작은 화면 확인 (${Math.round(stress.elapsed)}ms)`};

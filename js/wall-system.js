@@ -43,6 +43,22 @@ const UTUWall = (() => {
         const insideX=x+(right?-epsilon:epsilon),insideY=y+(bottom?-epsilon:epsilon);
         return !walls.some(other=>other!==wall&&(pointIn(other.hit,x+(right?epsilon:-epsilon),insideY)||pointIn(other.hit,insideX,y+(bottom?epsilon:-epsilon))));
     }
+    // 충돌 검사와 같은 모서리 규칙으로 실제 이동 차단 영역을 표시합니다.
+    const debugCorners=new WeakMap();
+    function drawHitboxes(ctx,walls,bounds,lineWidth=2) {
+        ctx.save();ctx.lineWidth=lineWidth;ctx.strokeStyle="#ff6767";ctx.fillStyle="rgba(255,75,75,0.18)";
+        for(const wall of walls){
+            const h=wall.hit;if(bounds&&!overlaps(h,bounds))continue;
+            let corners=debugCorners.get(wall);
+            if(!corners){const r=Math.min(config.cornerRadius,h.w/2,h.h/2);corners=[exposed(walls,wall,false,false)?r:0,exposed(walls,wall,true,false)?r:0,exposed(walls,wall,true,true)?r:0,exposed(walls,wall,false,true)?r:0];debugCorners.set(wall,corners);}
+            const [tl,tr,br,bl]=corners,x=h.x,y=h.y,right=x+h.w,bottom=y+h.h;
+            ctx.beginPath();ctx.moveTo(x+tl,y);ctx.lineTo(right-tr,y);if(tr)ctx.arcTo(right,y,right,y+tr,tr);else ctx.lineTo(right,y);
+            ctx.lineTo(right,bottom-br);if(br)ctx.arcTo(right,bottom,right-br,bottom,br);else ctx.lineTo(right,bottom);
+            ctx.lineTo(x+bl,bottom);if(bl)ctx.arcTo(x,bottom,x,bottom-bl,bl);else ctx.lineTo(x,bottom);
+            ctx.lineTo(x,y+tl);if(tl)ctx.arcTo(x,y,x+tl,y,tl);else ctx.lineTo(x,y);ctx.closePath();ctx.fill();ctx.stroke();
+        }
+        ctx.restore();
+    }
     function collides(walls,box) {
         for(const wall of walls){
             const b=wall.hit;if(!overlaps(box,b))continue;
@@ -153,5 +169,5 @@ const UTUWall = (() => {
         layer.setTransform(1,0,0,1,0,0);ctx.drawImage(cutCanvas,left,top);
     }
     function drawWall(ctx,wall){const v=wall.visual;ctx.fillStyle=wall.type==="pillar"?"#363949":"#272a36";ctx.fillRect(v.x,v.y,v.w,v.h);ctx.strokeStyle="#495066";ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,v.w-2,v.h-2);}
-    return Object.freeze({config,isWall,buildBlock,buildDungeon,collides,move,revealInfo,prepareFrame,drawBackground,drawWall,drawForeground,reset,setSpeed});
+    return Object.freeze({config,isWall,buildBlock,buildDungeon,collides,move,revealInfo,prepareFrame,drawBackground,drawWall,drawForeground,drawHitboxes,reset,setSpeed});
 })();

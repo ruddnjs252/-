@@ -1,7 +1,7 @@
 // 맵제작툴의 블록 복사본을 게임 루프에서 독립적으로 시험합니다.
 const MAP_TEST_TILE_SIZE = 64;
 const mapTestState = { active: false, block: null, width: 0, height: 0, spawn: null, goblins: [], snapshot: null,
-    characterScale: 1, baseWidth: 30, baseHeight: 30, vision: false, monsterAI: true, walls: [], visionWalls: [], visionCells: new Map(), visionCache: null };
+    characterScale: 1, baseWidth: 30, baseHeight: 30, vision: false, monsterAI: true, showHitboxes: false, walls: [], visionWalls: [], visionCells: new Map(), visionCache: null };
 function isMapTestPlay() { return mapTestState.active && currentMap === "mapTest"; }
 function getMapTestCharacterScale() { return isMapTestPlay() ? mapTestState.characterScale : 1; }
 function getActiveWorldBounds() {
@@ -84,9 +84,9 @@ const mapTestToolbar=document.createElement("div");
 mapTestToolbar.id="mapTestToolbar";mapTestToolbar.hidden=true;
 mapTestToolbar.innerHTML=`<div class="map-test-heading"><span id="mapTestMessage">테스트 플레이</span><button id="mapTestReturn" type="button">맵제작툴로 돌아가기</button></div>
     <div class="map-test-controls"><label for="mapTestSize">캐릭터 크기 <output id="mapTestSizeValue">100%</output><input id="mapTestSize" type="range" min="50" max="200" step="10" value="100"></label>
-    <button id="mapTestVision" type="button" aria-pressed="false">60도 시야: 끔</button><button id="mapTestAI" type="button" aria-pressed="true">몹 AI: 켬</button>
+    <button id="mapTestVision" type="button" aria-pressed="false">60도 시야: 끔</button><button id="mapTestAI" type="button" aria-pressed="true">몹 AI: 켬</button><button id="mapTestHitboxes" type="button" aria-pressed="false">히트박스: 끔</button>
     <label for="mapTestFade">벽 소멸 속도 <output id="mapTestFadeValue">1.0배</output><input id="mapTestFade" type="range" min="0.2" max="3" step="0.1" value="1"></label></div>
-    <div id="mapTestRatio" class="map-test-ratio"></div>`;
+    <div id="mapTestRatio" class="map-test-ratio"></div><div id="mapTestHitboxLegend" class="map-test-ratio" hidden>이동 충돌 범위 · 빨강: 벽·기둥 · 초록: 플레이어 · 노랑: 고블린</div>`;
 document.body.appendChild(mapTestToolbar);
 function setMapTestMessage(message) { document.getElementById("mapTestMessage").textContent=message; }
 function renderMapTestControls() {
@@ -96,6 +96,8 @@ function renderMapTestControls() {
     const vision=document.getElementById("mapTestVision"),ai=document.getElementById("mapTestAI");
     vision.textContent=`60도 시야: ${mapTestState.vision?"켬":"끔"}`;vision.setAttribute("aria-pressed",String(mapTestState.vision));
     ai.textContent=`몹 AI: ${mapTestState.monsterAI?"켬":"끔"}`;ai.setAttribute("aria-pressed",String(mapTestState.monsterAI));
+    const hitboxes=document.getElementById("mapTestHitboxes");hitboxes.textContent=`히트박스: ${mapTestState.showHitboxes?"켬":"끔"}`;hitboxes.setAttribute("aria-pressed",String(mapTestState.showHitboxes));
+    document.getElementById("mapTestHitboxLegend").hidden=!mapTestState.showHitboxes;
 }
 function setMapTestCharacterSize(percent) {
     if(!isMapTestPlay()||!Number.isInteger(percent)||percent<50||percent>200||percent%10!==0)return false;
@@ -121,6 +123,9 @@ document.getElementById("mapTestVision").addEventListener("click",()=>{
 document.getElementById("mapTestAI").addEventListener("click",()=>{
     if(!isMapTestPlay())return;mapTestState.monsterAI=!mapTestState.monsterAI;renderMapTestControls();setMapTestMessage(`테스트 플레이 · 몹 AI ${mapTestState.monsterAI?"켬":"끔"}`);
 });
+document.getElementById("mapTestHitboxes").addEventListener("click",()=>{
+    if(!isMapTestPlay())return;mapTestState.showHitboxes=!mapTestState.showHitboxes;renderMapTestControls();setMapTestMessage(`테스트 플레이 · 히트박스 ${mapTestState.showHitboxes?"켬":"끔"}`);
+});
 function startMapTestPlay(source) {
     if(gameState!=="mapEditor" || mapTestState.active) return {ok:false,message:"맵제작툴에서 테스트를 시작해 주세요."};
     let data,original,sandbox;
@@ -132,7 +137,7 @@ function startMapTestPlay(source) {
         sandbox=structuredClone(original);
     } catch(error) { return {ok:false,message:error.message||"테스트 맵을 만들지 못했습니다."}; }
     mapTestState.snapshot=original;mapTestState.block=data.block;mapTestState.width=data.width;mapTestState.height=data.height;mapTestState.spawn=data.spawn;mapTestState.goblins=data.goblins;
-    mapTestState.walls=data.walls;mapTestState.visionWalls=data.visionWalls;mapTestState.visionCells=data.visionCells;mapTestState.visionCache=null;mapTestState.characterScale=1;mapTestState.baseWidth=sandbox.player.width;mapTestState.baseHeight=sandbox.player.height;mapTestState.vision=false;mapTestState.monsterAI=true;
+    mapTestState.walls=data.walls;mapTestState.visionWalls=data.visionWalls;mapTestState.visionCells=data.visionCells;mapTestState.visionCache=null;mapTestState.characterScale=1;mapTestState.baseWidth=sandbox.player.width;mapTestState.baseHeight=sandbox.player.height;mapTestState.vision=false;mapTestState.monsterAI=true;mapTestState.showHitboxes=false;
     UTUWall.reset();document.getElementById("mapTestFade").value="1";document.getElementById("mapTestFadeValue").textContent="1.0배";
     player=sandbox.player;myInventoryItems=sandbox.myInventoryItems;window.myInventoryItems=myInventoryItems;personalStorage=sandbox.personalStorage;
     containerMaps=sandbox.containerMaps;gridMap=sandbox.gridMap;storageMap=sandbox.storageMap;quest=sandbox.quest;dolpha=sandbox.dolpha;
@@ -181,6 +186,17 @@ function damageMapTestGoblin(damage,gob,hitOptions) {
     gob.hp=Math.max(0,gob.hp-damage);addFloatingText(gob.x,gob.y-gob.size,damage/2,"orange");
     if(gob.hp>0 && typeof triggerGoblinHitVisual==="function")triggerGoblinHitVisual(gob,hitOptions);
     if(gob.hp===0){gob.active=false;if(player.lockedTarget===gob)player.lockedTarget=null;}
+}
+function drawMapTestHitboxes(context,zoom,viewW,viewH) {
+    if(!isMapTestPlay()||!mapTestState.showHitboxes)return;
+    const width=2/zoom,bounds={x:camera.x-width,y:camera.y-width,w:viewW+2*width,h:viewH+2*width};
+    UTUWall.drawHitboxes(context,mapTestState.walls,bounds,width);
+    context.save();context.lineWidth=width;context.strokeStyle="#77ee9d";context.fillStyle="rgba(70,220,120,0.16)";
+    context.fillRect(player.x-player.width/2,player.y-player.height/2,player.width,player.height);
+    context.strokeRect(player.x-player.width/2,player.y-player.height/2,player.width,player.height);
+    context.strokeStyle="#ffda67";context.fillStyle="rgba(255,205,70,0.16)";
+    for(const gob of mapTestState.goblins)if(gob.active){context.fillRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);context.strokeRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);}
+    context.restore();
 }
 function drawMapTestWorld(context,wallFrame) {
     const block=mapTestState.block,size=MAP_TEST_TILE_SIZE;

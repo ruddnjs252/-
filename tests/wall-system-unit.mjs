@@ -15,6 +15,9 @@ assert.equal(W.collides(walls,{x:20,y:10,w:10,h:10}),false,'그림 위쪽은 통
 assert.equal(W.collides(walls,{x:20,y:40,w:10,h:10}),true,'아래쪽 히트박스는 충돌');
 assert.equal(W.collides([walls[0]],{x:0.2,y:32.2,w:0.5,h:0.5}),false,'드러난 모서리는 둥글다');
 assert.equal(W.collides(walls,{x:64.2,y:32.2,w:0.5,h:0.5}),true,'이어진 벽의 이음매는 곧다');
+const debugWalls=W.buildBlock({tiles:[['wall','wall']]});const arcs=[];
+const debugContext={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arcTo(...args){arcs.push(args);},closePath(){},fill(){},stroke(){}};
+W.drawHitboxes(debugContext,debugWalls,null,1);assert.equal(arcs.length,4,'히트박스 표시에서도 외곽만 둥글고 이음매는 곧음');
 const single=W.buildBlock({tiles:[['floor','wall']]});let position={x:50,y:30};
 for(let i=0;i<30;i++)position=W.move(single,position.x,position.y,1,0,10,10,(x,y,w,h)=>W.collides(single,{x,y,w,h}));
 assert.ok(position.x>64&&position.y<30,'둥근 끝을 따라 움직임');
