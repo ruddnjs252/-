@@ -123,8 +123,10 @@ const UTUWall = (() => {
         return behind ? {x,y:Math.min(bodyY,behind.hit.y-radius),radius,line:behind.hit.y} : null;
     }
     // 벽 뒤 판정은 충돌 중심, 원의 중심은 화면에 그린 몸 중심을 사용합니다.
-    function prepareFrame(walls,x,y,scale,now,bodyY=y,bodyWidth=32,bodyHeight=46,torso={x,y,radius:0}) {
-        const radius=config.revealRadius*scale,info=revealInfo(walls,torso.x,torso.y,radius,bodyY,torso.radius);
+    function prepareFrame(walls,x,y,scale,now,bodyY=y,bodyWidth=32,bodyHeight=46,torso={x,y,radius:0},options={}) {
+        const bounded=value=>Number.isFinite(value)?Math.max(.5,Math.min(2,value)):1;
+        const revealScale=bounded(options.revealScale),dotScale=bounded(options.dotScale);
+        const radius=config.revealRadius*scale*revealScale,info=revealInfo(walls,torso.x,torso.y,radius,bodyY,torso.radius);
         const dt=lastTime?Math.max(0,Math.min((now-lastTime)/1000,0.1)):0;lastTime=now;
         reveal=Math.max(0,Math.min(1,reveal+(info?1:-1)*dt*speed/config.fadeSeconds));
         if(info)lastInfo=info;
@@ -134,7 +136,7 @@ const UTUWall = (() => {
         const cut=current&&reveal>0?{...current,y:Math.min(bodyY,current.line-radius*reveal),radius:radius*reveal}:null;
         const range=Math.max(radius,bodyHeight*scale)+4;
         const foreground=walls.filter(w=>y<=w.hit.y&&w.visual.x<x+range&&w.visual.x+w.visual.w>x-range&&w.visual.y<bodyY+range&&w.visual.y+w.visual.h>bodyY-range);
-        return {foreground,foregroundSet:new Set(foreground),cut,reveal,body:{x:x-bodyWidth*scale/2,y:bodyY-bodyHeight*scale/2,w:bodyWidth*scale,h:bodyHeight*scale}};
+        return {foreground,foregroundSet:new Set(foreground),cut,reveal,dotScale,body:{x:x-bodyWidth*scale/2,y:bodyY-bodyHeight*scale/2,w:bodyWidth*scale,h:bodyHeight*scale}};
     }
     // 플레이어 뒤에 놓일 벽은 바닥 위에 먼저 그립니다. 전경 벽은 아직 그리지 않습니다.
     function drawBackground(ctx,walls,frame) {
@@ -145,7 +147,7 @@ const UTUWall = (() => {
         if(!frame)return;
         const {foreground,cut,body}=frame;
         if(!cut||cut.radius<0.1){for(const wall of foreground)drawWall(ctx,wall);return;}
-        const r=cut.radius,pad=2,left=Math.floor(cut.x-r-pad),top=Math.floor(cut.y-r-pad),width=Math.ceil(cut.x+r+pad)-left,height=Math.ceil(cut.y+r+pad)-top;
+        const r=cut.radius,dotScale=frame.dotScale??1,pad=dotScale>1?Math.ceil(r*.03+config.dotSize*dotScale*1.15+2):2,left=Math.floor(cut.x-r-pad),top=Math.floor(cut.y-r-pad),width=Math.ceil(cut.x+r+pad)-left,height=Math.ceil(cut.y+r+pad)-top;
         for(const wall of foreground){
             const v=wall.visual;ctx.save();ctx.beginPath();ctx.rect(v.x,v.y,v.w,v.h);ctx.rect(left,top,width,height);ctx.clip("evenodd");drawWall(ctx,wall);ctx.restore();
         }
@@ -166,6 +168,10 @@ const UTUWall = (() => {
         layer.translate(-left,-top);
         const gap=config.dotSpacing,inner=r*0.76,outer=r*1.03;
         layer.save();
+        if(dotScale>1){
+            // 굵어진 점의 가장자리도 위쪽으로 넘어가지 않도록 기존 점 배치 각도로 자릅니다.
+            layer.beginPath();layer.moveTo(cut.x,cut.y);layer.arc(cut.x,cut.y,outer+config.dotSize*dotScale*1.15+2,-24*Math.PI/180,204*Math.PI/180);layer.closePath();layer.clip();
+        }
         for(const protectedArea of [...foreground.map(w=>w.hit),body]){
             layer.beginPath();layer.rect(left,top,width,height);layer.rect(protectedArea.x,protectedArea.y,protectedArea.w,protectedArea.h);layer.clip("evenodd");
         }
@@ -173,7 +179,7 @@ const UTUWall = (() => {
             const dx=px-cut.x,dy=py-cut.y,d=Math.hypot(dx,dy),angle=Math.atan2(dy,dx)*180/Math.PI;
             if(d<inner||d>outer||(angle< -24&&angle> -156)||pointIn(body,px,py))continue;
             if(!foreground.some(w=>pointIn(w.visual,px,py))||foreground.some(w=>pointIn(w.hit,px,py)))continue;
-            const weight=(d-inner)/(outer-inner),dot=config.dotSize*(0.3+0.85*weight)*(0.55+0.45*frame.reveal);
+            const weight=(d-inner)/(outer-inner),dot=config.dotSize*dotScale*(0.3+0.85*weight)*(0.55+0.45*frame.reveal);
             layer.fillStyle=`rgba(105,115,130,${(0.3+0.64*weight)*frame.reveal})`;layer.beginPath();layer.arc(px,py,dot,0,Math.PI*2);layer.fill();
         }
         layer.restore();

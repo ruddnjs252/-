@@ -1,7 +1,7 @@
 // 맵제작툴의 블록 복사본을 게임 루프에서 독립적으로 시험합니다.
 const MAP_TEST_TILE_SIZE = 64;
 const mapTestState = { active: false, block: null, width: 0, height: 0, spawn: null, goblins: [], snapshot: null,
-    characterScale: 1, baseWidth: 30, baseHeight: 30, vision: false, monsterAI: true, showHitboxes: false, walls: [], visionWalls: [], visionCells: new Map(), visionCache: null };
+    characterScale: 1, revealScale: 1, dotScale: 1, baseWidth: 30, baseHeight: 30, vision: false, monsterAI: true, showHitboxes: false, walls: [], visionWalls: [], visionCells: new Map(), visionCache: null };
 function isMapTestPlay() { return mapTestState.active && currentMap === "mapTest"; }
 function getMapTestCharacterScale() { return isMapTestPlay() ? mapTestState.characterScale : 1; }
 function getActiveWorldBounds() {
@@ -82,11 +82,14 @@ function createMapTestData(source,playerWidth,playerHeight) {
 }
 const mapTestToolbar=document.createElement("div");
 mapTestToolbar.id="mapTestToolbar";mapTestToolbar.hidden=true;
-mapTestToolbar.innerHTML=`<div class="map-test-heading"><span id="mapTestMessage">테스트 플레이</span><button id="mapTestReturn" type="button">맵제작툴로 돌아가기</button></div>
+mapTestToolbar.innerHTML=`<div class="map-test-heading"><span id="mapTestMessage">테스트 플레이</span><button id="mapTestSettingsToggle" type="button" aria-expanded="true" aria-controls="mapTestSettings">설정 접기</button><button id="mapTestReturn" type="button">맵제작툴로 돌아가기</button></div>
+    <div id="mapTestSettings">
     <div class="map-test-controls"><label for="mapTestSize">캐릭터 크기 <output id="mapTestSizeValue">100%</output><input id="mapTestSize" type="range" min="50" max="200" step="10" value="100"></label>
     <button id="mapTestVision" type="button" aria-pressed="false">60도 시야: 끔</button><button id="mapTestAI" type="button" aria-pressed="true">몹 AI: 켬</button><button id="mapTestHitboxes" type="button" aria-pressed="false">히트박스: 끔</button>
-    <label for="mapTestFade">벽 소멸 속도 <output id="mapTestFadeValue">1.0배</output><input id="mapTestFade" type="range" min="0.2" max="3" step="0.1" value="1"></label></div>
-    <div id="mapTestRatio" class="map-test-ratio"></div><div id="mapTestHitboxLegend" class="map-test-ratio" hidden>빨강: 벽·기둥 · 주황: 플레이어 피해 · 초록: 발 · 파랑: 소멸 기준 · 노랑: 고블린</div>`;
+    <label for="mapTestFade">벽 소멸 속도 <output id="mapTestFadeValue">1.0배</output><input id="mapTestFade" type="range" min="0.2" max="3" step="0.1" value="1"></label>
+    <label for="mapTestReveal">소멸범위 <output id="mapTestRevealValue">1.0배</output><input id="mapTestReveal" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+    <label for="mapTestDots">땡땡이 굵기 <output id="mapTestDotsValue">1.0배</output><input id="mapTestDots" type="range" min="0.5" max="2" step="0.1" value="1"></label></div>
+    <div id="mapTestRatio" class="map-test-ratio"></div><div id="mapTestHitboxLegend" class="map-test-ratio" hidden>빨강: 벽·기둥 · 주황: 플레이어 피해 · 초록: 발 · 파랑: 소멸 기준 · 노랑: 고블린</div></div>`;
 document.body.appendChild(mapTestToolbar);
 function setMapTestMessage(message) { document.getElementById("mapTestMessage").textContent=message; }
 function renderMapTestControls() {
@@ -116,6 +119,17 @@ document.getElementById("mapTestSize").addEventListener("input",event=>setMapTes
 document.getElementById("mapTestSize").addEventListener("keydown",event=>{if(event.key.startsWith("Arrow"))event.stopPropagation();});
 document.getElementById("mapTestFade").addEventListener("input",event=>{const speed=Number(event.currentTarget.value);UTUWall.setSpeed(speed);document.getElementById("mapTestFadeValue").textContent=`${speed.toFixed(1)}배`;});
 document.getElementById("mapTestFade").addEventListener("keydown",event=>{if(event.key.startsWith("Arrow"))event.stopPropagation();});
+for(const [id,key] of [["mapTestReveal","revealScale"],["mapTestDots","dotScale"]]){
+    const input=document.getElementById(id);
+    input.addEventListener("input",()=>{if(!isMapTestPlay())return;const value=Number(input.value);if(!Number.isFinite(value)||value<.5||value>2)return;mapTestState[key]=value;document.getElementById(`${id}Value`).textContent=`${value.toFixed(1)}배`;});
+    input.addEventListener("keydown",event=>{if(event.key.startsWith("Arrow"))event.stopPropagation();});
+}
+function setMapTestSettingsOpen(open){
+    document.getElementById("mapTestSettings").hidden=!open;mapTestToolbar.classList.toggle("is-collapsed",!open);
+    const toggle=document.getElementById("mapTestSettingsToggle");toggle.setAttribute("aria-expanded",String(open));toggle.textContent=open?"설정 접기":"설정 펼치기";
+    document.getElementById("mapTestReturn").textContent=open?"맵제작툴로 돌아가기":"편집기 복귀";
+}
+document.getElementById("mapTestSettingsToggle").addEventListener("click",()=>setMapTestSettingsOpen(document.getElementById("mapTestSettings").hidden));
 document.getElementById("mapTestVision").addEventListener("click",()=>{
     if(!isMapTestPlay())return;mapTestState.vision=!mapTestState.vision;mapTestState.visionCache=null;
     if(mapTestState.vision&&player.lockedTarget&&typeof isMonsterVisibleToPlayer==="function"&&!isMonsterVisibleToPlayer(player.lockedTarget,player.x,player.y))player.lockedTarget=null;
@@ -138,8 +152,9 @@ function startMapTestPlay(source) {
         sandbox=structuredClone(original);
     } catch(error) { return {ok:false,message:error.message||"테스트 맵을 만들지 못했습니다."}; }
     mapTestState.snapshot=original;mapTestState.block=data.block;mapTestState.width=data.width;mapTestState.height=data.height;mapTestState.spawn=data.spawn;mapTestState.goblins=data.goblins;
-    mapTestState.walls=data.walls;mapTestState.visionWalls=data.visionWalls;mapTestState.visionCells=data.visionCells;mapTestState.visionCache=null;mapTestState.characterScale=1;mapTestState.baseWidth=sandbox.player.width;mapTestState.baseHeight=sandbox.player.height;mapTestState.vision=false;mapTestState.monsterAI=true;mapTestState.showHitboxes=false;
+    mapTestState.walls=data.walls;mapTestState.visionWalls=data.visionWalls;mapTestState.visionCells=data.visionCells;mapTestState.visionCache=null;mapTestState.characterScale=1;mapTestState.revealScale=1;mapTestState.dotScale=1;mapTestState.baseWidth=sandbox.player.width;mapTestState.baseHeight=sandbox.player.height;mapTestState.vision=false;mapTestState.monsterAI=true;mapTestState.showHitboxes=false;
     UTUWall.reset();document.getElementById("mapTestFade").value="1";document.getElementById("mapTestFadeValue").textContent="1.0배";
+    for(const id of ["mapTestReveal","mapTestDots"]){document.getElementById(id).value="1";document.getElementById(`${id}Value`).textContent="1.0배";}setMapTestSettingsOpen(true);
     player=sandbox.player;myInventoryItems=sandbox.myInventoryItems;window.myInventoryItems=myInventoryItems;personalStorage=sandbox.personalStorage;
     containerMaps=sandbox.containerMaps;gridMap=sandbox.gridMap;storageMap=sandbox.storageMap;quest=sandbox.quest;dolpha=sandbox.dolpha;
     inventory=sandbox.inventory;equipment=sandbox.equipment;totalFreePoints=sandbox.totalFreePoints;tempSelectedJobs=sandbox.tempSelectedJobs;camera=sandbox.camera;
@@ -166,7 +181,7 @@ function exitMapTestPlay() {
     fieldItems=saved.fieldItems;targetedFieldItem=saved.targetedFieldItem;projectiles=saved.projectiles;floatingTexts=saved.floatingTexts;visualEffects=saved.visualEffects;
     camera=saved.camera;cameraZoom=saved.zoom;window.cameraZoom=cameraZoom;currentMap=saved.currentMap;
     inventory=saved.inventory;equipment=saved.equipment;totalFreePoints=saved.totalFreePoints;tempSelectedJobs=saved.tempSelectedJobs;
-    mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;UTUWall.reset();
+    mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;mapTestState.revealScale=1;mapTestState.dotScale=1;UTUWall.reset();
     keys={};isMenuOpen=false;sysMenuOverlay.style.display="none";document.getElementById("deathUI").style.display="none";
     document.getElementById("vpad-container").style.display=saved.vpadDisplay;mapTestToolbar.hidden=true;gameState="mapEditor";
     mapToolScreen.inert=false;mapToolScreen.setAttribute("aria-hidden","false");mapToolScreen.classList.remove("hidden-screen");

@@ -428,7 +428,8 @@
             const wallScale = typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1;
             const wallBodyY = pCenterY + (PLAYER_FOOT_OFFSET - PLAYER_RENDER_HEIGHT / 2 - getPlayerPose().height) * wallScale;
             const wallTorso = getPlayerTorsoPoint(pCenterX,pCenterY,wallScale),wallDamage = getPlayerDamageHitbox(pCenterX,pCenterY,wallScale);
-            const wallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,performance.now(),wallBodyY,wallDamage.w/wallScale,wallDamage.h/wallScale,wallTorso) : null;
+            const wallOptions = typeof isMapTestPlay === "function" && isMapTestPlay() ? {revealScale:mapTestState.revealScale,dotScale:mapTestState.dotScale} : undefined;
+            const wallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,performance.now(),wallBodyY,wallDamage.w/wallScale,wallDamage.h/wallScale,wallTorso,wallOptions) : null;
 
             // === [월드 렌더링 시작 (카메라 줌인 스케일 적용)] ===
             ctx.save();

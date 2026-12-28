@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 
 // 외부 이미지 없이 실제 Canvas 픽셀로 벽 비움·복구와 인접 히트박스를 검사한다.
 export async function checkWallVisual({evaluate}) {
+    const baselineHash=await evaluate(`(()=>{const render=options=>{let hash=2166136261;for(const [type,fake] of [['wall',38/64],['pillar',38/64],['wall',.5]]){
+        const c=document.createElement('canvas');c.width=240;c.height=190;const g=c.getContext('2d'),block={size:{width:1,height:1},tiles:[[type]],wallHitboxes:[{x:0,y:0,left:0,top:.5,width:1,height:.5,fakeHeight:fake}]},walls=UTUWall.buildBlock(block);
+        UTUWall.reset();let frame;for(let i=1;i<=8;i++)frame=UTUWall.prepareFrame(walls,32,8,1,i*100,-1,28,46,{x:32,y:3,radius:2},options);
+        g.fillStyle='#00aa00';g.fillRect(0,0,c.width,c.height);g.translate(80,90);UTUWall.drawBackground(g,walls,frame);g.fillStyle='#ff0000';g.fillRect(18,-24,28,46);UTUWall.drawForeground(g,frame);
+        for(const value of g.getImageData(0,0,c.width,c.height).data)hash=Math.imul(hash^value,16777619)>>>0;
+    }UTUWall.reset();return hash};return {default:render(undefined),explicit:render({revealScale:1,dotScale:1})}})()`);
+    assert.equal(baselineHash.default,baselineHash.explicit,'기본 설정과 1.0배 설정 화면의 픽셀 일치');
+    console.log('소멸 기본 화면 픽셀 해시:',baselineHash.default);
     const result=await evaluate(`(()=>{
         const c=document.createElement('canvas');c.width=320;c.height=220;const g=c.getContext('2d');
         const block={size:{width:2,height:1},tiles:[['wall','wall']],wallHitboxes:[{x:0,y:0,left:0,top:.5,width:1,height:.5,fakeHeight:38/64},{x:1,y:0,left:0,top:.25,width:1,height:.75,fakeHeight:38/64}]};
