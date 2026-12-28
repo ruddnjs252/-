@@ -14,6 +14,8 @@ assert.throws(()=>M.createBlock(1,'잘못됨'),/블록 이름/);
 const legacy={version:'0.1',world:2,blockId:23,memo:'기존 블록',size:{width:2,height:2},tiles:[['wall','entrance'],['floor','wall']],objects:[{type:'npcSpawn',x:1,y:1,npc:'undecided'}]};
 const converted=M.parse(JSON.stringify(legacy));assert.equal(converted.blockId,'023b');assert.equal(converted.version,'0.2');assert.deepEqual(plain(converted.tiles),legacy.tiles);assert.deepEqual(plain(converted.objects),legacy.objects);
 assert.deepEqual(plain(M.parse(JSON.stringify(converted))),plain(converted));assert.throws(()=>M.parse('{'),/JSON/);
+const oldWall={version:'0.3',world:1,blockId:'old',memo:'',size:{width:2,height:2},tiles:[['wall','entrance'],['floor','wall']],objects:[],wallHitboxes:[{x:0,y:0,left:0,top:.5,width:1,height:.5}]};
+assert.deepEqual(plain(M.parse(JSON.stringify(oldWall))),oldWall,'이전 벽 JSON을 변경 없이 불러오기');
 const a=M.createBlock(1,'abc-01',3,2);a.tiles=[['wall','floor','entrance'],['floor','floor','wall']];
 a.objects=[{type:'stairs',x:2,y:0,direction:'up'},{type:'chest',x:0,y:1,grade:'custom'},{type:'npcSpawn',x:1,y:1,npc:'undecided'}];
 const r=M.transform(a,'rotate');assert.deepEqual(plain(r.size),{width:2,height:3});assert.equal(r.tiles[0][1],'wall');assert.deepEqual(plain(r.objects[0]),{type:'stairs',x:1,y:2,direction:'right'});

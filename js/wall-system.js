@@ -10,13 +10,20 @@ const UTUWall = (() => {
     const isWall = tile => tile === "wall" || tile === "pillar";
     const overlaps = (a,b) => a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
     const pointIn = (box,x,y) => x >= box.x && x <= box.x+box.w && y >= box.y && y <= box.y+box.h;
+    // 명시된 설정은 보존하고, 설정이 없는 외곽 벽만 전면 충돌과 가짜벽 없음으로 처리합니다.
+    function blockWallSettings(block,x,y,properties) {
+        const saved=properties ? properties.get(`${x},${y}`) : (block.wallHitboxes||[]).find(box=>box.x===x&&box.y===y);
+        const edge=block.tiles[y]?.[x]==="wall" && block.size && (x===0||y===0||x===block.size.width-1||y===block.size.height-1);
+        return {box:saved|| (edge?{left:0,top:0,width:1,height:1}:config.defaultBox),
+            fakeHeight:saved?.fakeHeight ?? (edge?0:config.wallHeight/config.tileSize)};
+    }
     function buildBlock(block,size=config.tileSize) {
         const properties=new Map((block.wallHitboxes||[]).map(box=>[`${box.x},${box.y}`,box]));
         const walls=[];
         block.tiles.forEach((row,y)=>row.forEach((type,x)=>{
             if(!isWall(type))return;
-            const box=properties.get(`${x},${y}`)||config.defaultBox;
-            const height=config.wallHeight*size/config.tileSize;
+            const {box,fakeHeight}=blockWallSettings(block,x,y,properties);
+            const height=fakeHeight*size;
             walls.push({id:`${x},${y}`,type,tile:{x:x*size,y:y*size,w:size,h:size},visual:{x:x*size,y:y*size-height,w:size,h:size+height},
                 hit:{x:(x+box.left)*size,y:(y+box.top)*size,w:box.width*size,h:box.height*size}});
         }));
@@ -173,5 +180,5 @@ const UTUWall = (() => {
         layer.setTransform(1,0,0,1,0,0);ctx.drawImage(cutCanvas,left,top);
     }
     function drawWall(ctx,wall){const v=wall.visual;ctx.fillStyle=wall.type==="pillar"?"#363949":"#272a36";ctx.fillRect(v.x,v.y,v.w,v.h);ctx.strokeStyle="#495066";ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,v.w-2,v.h-2);}
-    return Object.freeze({config,isWall,buildBlock,buildDungeon,collides,move,revealInfo,prepareFrame,drawBackground,drawWall,drawForeground,drawHitboxes,reset,setSpeed});
+    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,collides,move,revealInfo,prepareFrame,drawBackground,drawWall,drawForeground,drawHitboxes,reset,setSpeed});
 })();

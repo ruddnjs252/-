@@ -1,7 +1,7 @@
 // UTU 맵제작툴 1차 임시 형식. 게임의 MAP_DATA와는 별도로 관리합니다.
 (function (global) {
     "use strict";
-    const FORMAT_VERSION = "0.3";
+    const FORMAT_VERSION = "0.4";
     // 크기 범위는 편집기 성능을 위한 임시 제한입니다.
     const CONFIG = Object.freeze({ defaultWidth: 18, defaultHeight: 18, minSize: 1, maxSize: 64, historyLimit: 100 });
     const TILE_TYPES = Object.freeze(["floor", "wall", "entrance", "pillar"]);
@@ -32,7 +32,7 @@
     function validate(block) {
         const errors = [], warnings = [];
         if (!block || typeof block !== "object" || Array.isArray(block)) return { errors: ["JSON은 블록 객체여야 합니다."], warnings };
-        if (![FORMAT_VERSION,"0.2","0.1"].includes(block.version)) errors.push("지원하지 않는 JSON 버전입니다.");
+        if (![FORMAT_VERSION,"0.3","0.2","0.1"].includes(block.version)) errors.push("지원하지 않는 JSON 버전입니다.");
         if (!positiveInteger(block.world)) errors.push("월드 번호는 1 이상의 정수여야 합니다.");
         if (block.version === "0.1" ? (!positiveInteger(block.blockId) || block.blockId > 999) : !validName(block.blockId)) errors.push("블록 이름이 올바르지 않습니다.");
         if (typeof block.memo !== "string") errors.push("의도 메모는 문자열이어야 합니다.");
@@ -65,7 +65,8 @@
             else for(const box of block.wallHitboxes){
                 const key=`${box?.x},${box?.y}`;
                 if(!box || !Number.isInteger(box.x) || !Number.isInteger(box.y) || !["wall","pillar"].includes(block.tiles?.[box.y]?.[box.x]) || seen.has(key) ||
-                    ![box.left,box.top,box.width,box.height].every(Number.isFinite) || box.left<0 || box.top<0 || box.width<=0 || box.height<=0 || box.left+box.width>1.000001 || box.top+box.height>1.000001)
+                    ![box.left,box.top,box.width,box.height].every(Number.isFinite) || box.left<0 || box.top<0 || box.width<=0 || box.height<=0 || box.left+box.width>1.000001 || box.top+box.height>1.000001 ||
+                    (box.fakeHeight!==undefined && (!Number.isFinite(box.fakeHeight)||box.fakeHeight<0||box.fakeHeight>1)))
                     errors.push("벽 히트박스의 좌표 또는 크기가 올바르지 않습니다.");
                 seen.add(key);
             }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 export async function checkWallVisual({evaluate}) {
     const result=await evaluate(`(()=>{
         const c=document.createElement('canvas');c.width=320;c.height=220;const g=c.getContext('2d');
-        const block={size:{width:2,height:1},tiles:[['wall','wall']],wallHitboxes:[{x:1,y:0,left:0,top:.25,width:1,height:.75}]};
+        const block={size:{width:2,height:1},tiles:[['wall','wall']],wallHitboxes:[{x:0,y:0,left:0,top:.5,width:1,height:.5,fakeHeight:38/64},{x:1,y:0,left:0,top:.25,width:1,height:.75,fakeHeight:38/64}]};
         const walls=UTUWall.buildBlock(block),sample=(x,y)=>Array.from(g.getImageData(x+80,y+90,1,1).data);
         const paint=frame=>{g.setTransform(1,0,0,1,0,0);g.fillStyle='#00aa00';g.fillRect(0,0,c.width,c.height);g.translate(80,90);UTUWall.drawBackground(g,walls,frame);g.fillStyle='#ff0000';g.fillRect(38,-14,20,35);UTUWall.drawForeground(g,frame);return {floor:sample(72,0),otherHitbox:sample(78,20),ownHitbox:sample(48,40),body:sample(48,8),outside:sample(20,-1)};};
         UTUWall.reset();let frame=UTUWall.prepareFrame(walls,48,8,1,100,-1,46,46);const before=paint(frame);

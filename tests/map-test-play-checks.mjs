@@ -6,7 +6,7 @@ import {checkWallVisual} from './wall-visual-checks.mjs';
 export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}) {
     const click=async selector=>{const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('대상 없음');e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});};
     const press=async(code,key,type='both')=>{if(type!=='up')await send('Input.dispatchKeyEvent',{type:'keyDown',code,key});if(type!=='down')await send('Input.dispatchKeyEvent',{type:'keyUp',code,key});};
-    const command=async text=>{await evaluate(`document.getElementById('cadCanvas').focus()`);for(const c of text)await press(c===' '?'Space':`Key${c.toUpperCase()}`,c);await press('Enter','Enter');};
+    const command=async text=>{await evaluate(`document.getElementById('cadCanvas').focus()`);for(const c of text)await press(c===' '?'Space':/\d/.test(c)?`Digit${c}`:`Key${c.toUpperCase()}`,c);await press('Enter','Enter');};
     const cell=async(x,y)=>{const p=await evaluate(`(()=>{const r=document.getElementById('cadCanvas').getBoundingClientRect(),v=UTUMapEditor.getView();return{x:r.left+v.x+(${x}+.5)*v.scale,y:r.top+v.y+(${y}+.5)*v.scale}})()`);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});};
     const current=()=>evaluate('UTUMapEditor.getCurrentBlock()');
     const frames=n=>evaluate(`(()=>{for(let i=0;i<${n};i++)gameLoop(performance.now()+i*16)})()`);
@@ -26,11 +26,12 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await command('s right');await cell(10,10);
     await command('n');await cell(11,10);
     await command('b');await cell(6,4);await cell(7,4);
+    await command('b h100 f0');await cell(14,6);await command('b h50 f50');await cell(15,6);
     await command('p');await cell(10,4);await press('Escape','Escape');await cell(10,4);
     await evaluate(`document.querySelector('[aria-label="히트박스 가로"]').value='70';document.querySelector('[aria-label="히트박스 세로"]').value='40'`);
     await click('#cadInspector button');
     assert.equal((await current()).tiles[4][10],'pillar','p 기둥 배치');
-    assert.deepEqual((await current()).wallHitboxes[0],{x:10,y:4,left:0.15000000000000002,top:0.6,width:0.7,height:0.4},'기둥 히트박스 설정');
+    assert.deepEqual((await current()).wallHitboxes.find(o=>o.x===10&&o.y===4),{x:10,y:4,left:0.15000000000000002,top:0.6,width:0.7,height:0.4},'기둥 히트박스 설정');
     await press('Escape','Escape');await cell(9,10);
     await evaluate(`document.querySelector('#cadInspector input[aria-label="파밍 상자 옵션"]').value='아직 적용하지 않은 입력';document.getElementById('cadWidth').value='17'`);
     const saved=await current(),view=await evaluate('UTUMapEditor.getView()');
@@ -46,6 +47,11 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(goblins.length,2);assert.deepEqual({x:goblins[0].x,y:goblins[0].y},{x:800,y:672});assert.match(goblins[1].name,/임시/);
     assert.equal(await evaluate('getCurrentLootChests().length'),0,'표시용 상자는 실제 파밍 상자로 취급하지 않음');
     assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI,hitboxes:mapTestState.showHitboxes})`),{scale:1,vision:false,ai:true,hitboxes:false},'테스트 설정 기본값');
+    const outer=await evaluate(`(()=>{const results=[];for(const [key,x,y,id,side] of [['a',96,96,'0,1','left'],['d',1056,96,'17,1','right'],['w',160,96,'2,0','top'],['s',160,1056,'2,17','bottom']]){player.x=x;player.y=y;keys={[key]:true};for(let i=0;i<35;i++)gameLoop();keys={};const w=mapTestState.walls.find(w=>w.id===id),f=getPlayerFootHitbox();results.push({side,wall:w.hit,tile:w.tile,visual:w.visual,foot:f});}player.x=288;player.y=288;return results})()`);
+    for(const item of outer){assert.deepEqual(item.wall,item.tile,`${item.side} 외곽 충돌은 타일 전체`);assert.deepEqual(item.visual,item.tile,`${item.side} 외곽은 가짜벽 없음`);}
+    assert.ok(outer[0].foot.x>=64&&outer[1].foot.x+outer[1].foot.w<=1088&&outer[2].foot.y>=64&&outer[3].foot.y+outer[3].foot.h<=1088,'네 방향 외곽 벽 안으로 발이 들어가지 않음');
+    const customWall=await evaluate(`(()=>{const a=mapTestState.walls.find(w=>w.id==='14,6'),b=mapTestState.walls.find(w=>w.id==='15,6');return {a:{hit:a.hit.h,visual:a.visual.h,upper:mapTestCollision(a.tile.x+32,a.tile.y+5,1,1)},b:{hit:b.hit.h,visual:b.visual.h,upper:mapTestCollision(b.tile.x+32,b.tile.y+5,1,1),lower:mapTestCollision(b.tile.x+32,b.tile.y+50,1,1)}}})()`);
+    assert.deepEqual(customWall,{a:{hit:64,visual:64,upper:true},b:{hit:32,visual:96,upper:false,lower:true}},'편집기의 h·f가 테스트 플레이 충돌과 그림에 적용');
     const baseSize=await evaluate(`({width:mapTestState.baseWidth,height:mapTestState.baseHeight})`);
     assert.deepEqual(await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='10,4');return {type:w.type,hit:w.hit}})()`),{type:'pillar',hit:{x:649.6,y:294.4,w:44.8,h:25.6}},'기둥 설정이 테스트 맵에 적용');
     const visual=await evaluate(`(()=>{const wall=mapTestState.walls.find(w=>w.id==='6,4'),x=wall.tile.x+32,y=wall.tile.y+8,r=24;
@@ -167,7 +173,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('JSON.stringify(MAP_DATA.dungeon)'),await evaluate('window.__mapTestDungeon'),'던전 원본 보존');
     assert.equal(await evaluate('JSON.stringify(MAP_DATA)'),await evaluate('window.__mapTestAllMaps'),'모든 기존 맵 데이터 보존');
     assert.equal(await evaluate(`localStorage.getItem('utu-map-editor-entrance-patterns-v1')`),'기존 패턴 그대로');
-    await click('#cadUndo');assert.equal((await current()).tiles[4][10],'pillar');assert.equal((await current()).wallHitboxes?.length||0,0,'복귀 후 히트박스 되돌리기 기록 보존');await click('#cadRedo');assert.deepEqual(await current(),saved,'복귀 후 다시하기 기록 보존');
+    await click('#cadUndo');assert.equal((await current()).tiles[4][10],'pillar');assert.equal((await current()).wallHitboxes?.some(o=>o.x===10&&o.y===4),false,'복귀 후 히트박스 되돌리기 기록 보존');await click('#cadRedo');assert.deepEqual(await current(),saved,'복귀 후 다시하기 기록 보존');
     await click('#cadNew');await click('#cadTestPlay');assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/바닥에서 시작/,'부활 스폰이 없으면 안전한 바닥 선택');
     assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI,hitboxes:mapTestState.showHitboxes})`),{scale:1,vision:false,ai:true,hitboxes:false},'다시 들어오면 테스트 기본값으로 초기화');
     assert.deepEqual(await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>getComputedStyle(layer).display)`),['none','none','none'],'재진입해도 게임 위 인트로 레이어 숨김');
