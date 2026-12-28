@@ -61,6 +61,11 @@ assert.ok(frame.cut.y+frame.cut.radius>-38,'작은 원부터 벽 그림과 실�
 W.reset();W.setSpeed(.2);W.prepareFrame([walls[0]],32,4,1,100);const slow=W.prepareFrame([walls[0]],32,4,1,200).reveal;
 W.reset();W.setSpeed(3);W.prepareFrame([walls[0]],32,4,1,100);const fast=W.prepareFrame([walls[0]],32,4,1,200).reveal;
 assert.ok(fast>slow*10,'속도 조절이 전환에 적용');W.reset();
+for(let i=1;i<=8;i++)frame=W.prepareFrame([walls[0]],32,4,1,i*100,4,28,46,{x:32,y:4,radius:2},{actorKey:'a'});
+const otherFirst=W.prepareFrame([walls[0]],32,4,1,800,4,28,46,{x:32,y:4,radius:2},{actorKey:'b'});
+const otherNext=W.prepareFrame([walls[0]],32,4,1,900,4,28,46,{x:32,y:4,radius:2},{actorKey:'b'});
+const firstStill=W.prepareFrame([walls[0]],32,4,1,900,4,28,46,{x:32,y:4,radius:2},{actorKey:'a'});
+assert.equal(frame.reveal,1);assert.equal(otherFirst.reveal,0);assert.ok(otherNext.reveal>0&&otherNext.reveal<1);assert.equal(firstStill.reveal,1,'인물별 소멸 진행은 서로 영향을 주지 않음');W.reset();
 const custom={...block,wallHitboxes:[{x:2,y:0,left:.25,top:.25,width:.5,height:.75}]};
 assert.equal(M.validate(custom).errors.length,0);
 assert.deepEqual(plain(W.buildBlock(custom)[2].hit),{x:144,y:16,w:32,h:48});

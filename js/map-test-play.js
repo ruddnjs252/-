@@ -27,7 +27,7 @@ function buildMapTestVisionCells(block) {
 }
 function getMapTestVisionWalls(radius) {
     if(!isMapTestPlay()||!mapTestState.vision)return [];
-    const x=player.x,y=player.y,cache=mapTestState.visionCache;
+    const viewer=typeof mapTestViewer==="function"?mapTestViewer()?.actor:player,x=viewer?.x??player.x,y=viewer?.y??player.y,cache=mapTestState.visionCache;
     if(cache&&cache.x===x&&cache.y===y&&cache.radius===radius)return cache.walls;
     const walls=mapTestState.visionWalls.filter(w=>w.x<=x+radius&&w.x+w.w>=x-radius&&w.y<=y+radius&&w.y+w.h>=y-radius);
     mapTestState.visionCache={x,y,radius,walls};return walls;
@@ -163,6 +163,7 @@ function startMapTestPlay(source) {
     for(const layer of [titleScreen,loginScreen,animScreen])layer.style.display="none";
     mapTestState.active=true;currentMap="mapTest";gameState="playing";clearPracticeActions();
     player.x=data.spawn.x;player.y=data.spawn.y;player.currentHp=player.maxHp;player.bonusHp=0;player.currentStamina=player.maxStamina;player.currentMana=player.maxMana;
+    initMapTestActors(data.spawn);
     if(typeof getPlayerHeartLayout==="function")getPlayerHeartLayout();
     cameraZoom=1.35;window.cameraZoom=cameraZoom;
     mapToolScreen.classList.add("hidden-screen");mapToolScreen.inert=true;mapToolScreen.setAttribute("aria-hidden","true");
@@ -181,17 +182,19 @@ function exitMapTestPlay() {
     fieldItems=saved.fieldItems;targetedFieldItem=saved.targetedFieldItem;projectiles=saved.projectiles;floatingTexts=saved.floatingTexts;visualEffects=saved.visualEffects;
     camera=saved.camera;cameraZoom=saved.zoom;window.cameraZoom=cameraZoom;currentMap=saved.currentMap;
     inventory=saved.inventory;equipment=saved.equipment;totalFreePoints=saved.totalFreePoints;tempSelectedJobs=saved.tempSelectedJobs;
-    mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;mapTestState.revealScale=1;mapTestState.dotScale=1;UTUWall.reset();
+    clearMapTestActors();mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;mapTestState.revealScale=1;mapTestState.dotScale=1;mapTestState.testWallEntries=null;UTUWall.reset();
     keys={};isMenuOpen=false;sysMenuOverlay.style.display="none";document.getElementById("deathUI").style.display="none";
     document.getElementById("vpad-container").style.display=saved.vpadDisplay;mapTestToolbar.hidden=true;gameState="mapEditor";
     mapToolScreen.inert=false;mapToolScreen.setAttribute("aria-hidden","false");mapToolScreen.classList.remove("hidden-screen");
     [titleScreen,loginScreen,animScreen].forEach((layer,index)=>{layer.style.display=saved.introDisplays[index];});
     if(typeof updateQuickSlotUI==="function")updateQuickSlotUI();
+    if(typeof renderEquipSlotsUI==="function")renderEquipSlotsUI();
     window.UTUMapEditor.resume();document.getElementById("cadTestPlay").focus();return true;
 }
 document.getElementById("mapTestReturn").addEventListener("click",exitMapTestPlay);
 function updateMapTestPlay() {
     if(!isMapTestPlay() || gameState!=="playing")return;
+    renderMapTestActorControls();
     if(player.currentHp+(player.bonusHp||0)<=0){
         resetPlayerJump();player.x=mapTestState.spawn.x;player.y=mapTestState.spawn.y;player.currentHp=player.maxHp;player.bonusHp=0;player.currentStamina=player.maxStamina;
         if(typeof getPlayerHeartLayout==="function")getPlayerHeartLayout();setMapTestMessage("테스트 중 체력이 소진되어 시작 위치에서 다시 시작했습니다.");
@@ -209,11 +212,13 @@ function drawMapTestHitboxes(context,zoom,viewW,viewH) {
     UTUWall.drawHitboxes(context,mapTestState.walls,bounds,width);
     context.save();context.lineWidth=width;context.strokeStyle="#ffad4d";context.fillStyle="rgba(255,160,60,0.12)";
     const damage=getPlayerDamageHitbox(),foot=getPlayerFootHitbox(),torso=getPlayerTorsoPoint();
+    context.save();clipMapTestHiddenSubject(context,mapTestSubject("self"));
     context.fillRect(damage.x,damage.y,damage.w,damage.h);context.strokeRect(damage.x,damage.y,damage.w,damage.h);
     context.fillStyle="#77ee9d";context.fillRect(foot.x,foot.y,foot.w,foot.h);
     context.fillStyle="#4bb8ff";context.fillRect(torso.x-torso.radius,torso.y-torso.radius,torso.radius*2,torso.radius*2);
+    context.restore();
     context.strokeStyle="#ffda67";context.fillStyle="rgba(255,205,70,0.16)";
-    for(const gob of mapTestState.goblins)if(gob.active){context.fillRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);context.strokeRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);}
+    for(const gob of mapTestState.goblins)if(gob.active){context.save();clipMapTestHiddenSubject(context,{id:`gob:${gob.id}`,team:"opponents",actor:gob,scale:1});context.fillRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);context.strokeRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);context.restore();}
     context.restore();
 }
 function drawMapTestWorld(context,wallFrame) {

@@ -1,5 +1,11 @@
 // [ITEM-001-START] 아이템 기본 정적 데이터베이스 (ITEM_DB)
 const ITEM_DB = {
+    // 테스트 플레이에서만 지급하는 임시 머리 장비입니다. 이름·등급·획득 방법은 미정입니다.
+    "dev_test_sight_goggles": {
+        name: "투시 고글 (시험용)", type: "equip", equipSlot: "head", shape: [[1]],
+        color: "#477a8d", devOnly: true, visionEffect: "revealHiddenEnemies", maxSockets: 0,
+        desc: "테스트용: 가려진 적의 소멸범위와 모습을 확인합니다."
+    },
     // [기본 검]: 주무기(mainWeapon) 전용, 힘 +5, 소켓 3칸
     "sword_basic":  { 
         name: "기본 검", 

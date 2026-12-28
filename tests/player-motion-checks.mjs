@@ -34,6 +34,12 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
     assert.ok(dungeonWall.behind.foot.y+dungeonWall.behind.foot.h<=1380+0.001&&dungeonWall.behind.y>=1350&&dungeonWall.behind.reveal&&!dungeonWall.behind.collision,'던전 벽 뒤 몸통 판정과 발 충돌');
     assert.equal(dungeonWall.unchanged,true,'던전 원본 벽 배치 유지');
     if(capture)await capture('dungeon-wall-reveal');
+    const hiddenEnemy=await evaluate(`(()=>{const list=MAP_DATA.dungeon.goblins,saved=list.map(g=>structuredClone(g)),oldDraw=drawGoblinSprite;let calls=0;try{
+        for(const g of list)g.active=false;const gob=list[0];Object.assign(gob,{active:true,x:1235,y:1360,speed:0,hp:6,maxHp:6});player.x=1200;player.y=1360;player.moveDirX=1;player.moveDirY=0;player.lockedTarget=null;keys={};UTUWall.reset();
+        const p=getPlayerTorsoPoint(),b=getPlayerDamageHitbox(),bodyY=player.y+PLAYER_FOOT_OFFSET-PLAYER_RENDER_HEIGHT/2-getPlayerPose().height,now=performance.now();for(let i=1;i<=8;i++)UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,now-800+i*100,bodyY,b.w,b.h,p);
+        drawGoblinSprite=(ctx,g)=>{calls++;ctx.fillStyle='#ff00ff';ctx.fillRect(g.x-6,g.y-6,12,12);return true};gameLoop();const x=Math.round((gob.x-camera.x)*cameraZoom),y=Math.round((gob.y-camera.y)*cameraZoom);return {calls,pixel:Array.from(ctx.getImageData(x,y,1,1).data)};
+        }finally{drawGoblinSprite=oldDraw;list.forEach((g,i)=>Object.assign(g,saved[i]));UTUWall.reset()}})()`);
+    assert.ok(hiddenEnemy.calls>0,'던전 고블린 표시 경로 실행');assert.ok(!(hiddenEnemy.pixel[0]>180&&hiddenEnemy.pixel[2]>180&&hiddenEnemy.pixel[1]<80),`본인 소멸 구멍과 겹친 던전 적은 벽에 가려짐: ${hiddenEnemy.pixel}`);
     const resetOnTravel=await evaluate(`(()=>{UTUWall.reset();for(let i=1;i<=8;i++)UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,i*100);returnToGuild();enterDungeon();return UTUWall.prepareFrame(getDungeonWallGeometry(),player.x,player.y,1,900).cut})()`);
     assert.equal(resetOnTravel,null,'던전 재입장 시 이전 소멸 상태를 복원하지 않음');
     const visibility = await checkDungeonVisibility({ send, evaluate, capture });

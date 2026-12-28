@@ -23,7 +23,7 @@
             keys[e.key] = true;
             if (e.key.length === 1) keys[e.key.toLowerCase()] = true;
 
-            if (e.key.toLowerCase() === 'f' && gameState === "playing") {
+            if (e.key.toLowerCase() === 'f' && gameState === "playing" && !(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer())) {
                 if (player.jump) return;
                 if (targetedFieldItem) {
                     pickupFieldItem(targetedFieldItem);
@@ -60,6 +60,7 @@
             
             // 번호키는 등록한 소모품을 바로 사용합니다.
             if (gameState === "playing" && /^[1-5]$/.test(e.key) && !e.repeat &&
+                !(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer()) &&
                 !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement) && !e.target.isContentEditable) {
                 useConsumableSlot(Number(e.key) - 1);
             }
@@ -113,6 +114,7 @@
         function handleCanvasInteraction(clientX, clientY, isRightClick = false) {
             if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return false; 
             if (gameState !== "playing" || player.jump) return false;
+            if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer())return false;
 
             const rect = canvas.getBoundingClientRect();
             const canvasX = (clientX - rect.left) * (canvas.width / rect.width);
@@ -306,7 +308,7 @@
 
             window.addEventListener("touchstart", (e) => {
                 if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return; 
-                if (gameState !== "playing" || e.target.closest(".vpad-btn, #quick-slot-wrapper, #practicePanel")) return;
+                if (gameState !== "playing" || e.target.closest(".vpad-btn, #quick-slot-wrapper, #practicePanel, #mapTestToolbar")) return;
                 for (let i = 0; i < e.changedTouches.length; i++) {
                     let t = e.changedTouches[i];
                     if (t.clientX < window.innerWidth / 2 && touchId === null) {

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {checkWallVisual} from './wall-visual-checks.mjs';
 import {checkWallControlVisual} from './wall-control-visual-checks.mjs';
+import {checkMapTestVisibility} from './map-test-visibility-checks.mjs';
 
 export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}) {
     const click=async selector=>{const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('대상 없음');e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});};
@@ -17,7 +18,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await click('.title-screen');await until(`gameState==='login'`);
     await click('#loginNameInput');await send('Input.insertText',{text:'테스트'});await click('.login-screen .lobby-btn');
     await until(`gameState==='intro'`);await evaluate(`animScreen.id='testIntroScreen'`);await click('#testIntroScreen');await until(`gameState==='lobby'`);
-    await evaluate(`fieldItems.push({id:'원본 아이템',x:10,y:10});targetedFieldItem=fieldItems[0];window.__mapTestTarget=targetedFieldItem;window.__mapTestPlayer=player;window.__mapTestInventory=myInventoryItems;window.__mapTestQuest=quest;window.__mapTestOriginal=JSON.stringify({player,myInventoryItems,personalStorage,quest,currentMap,fieldItems,targetedFieldItem});window.__mapTestDungeon=JSON.stringify(MAP_DATA.dungeon);window.__mapTestAllMaps=JSON.stringify(MAP_DATA);localStorage.setItem('utu-map-editor-entrance-patterns-v1','기존 패턴 그대로')`);
+    await evaluate(`window.__mapTestOldHead=player.equipment.head;ITEM_DB.dev_prior_helmet={name:'기존 머리 장비 시험',type:'equip',equipSlot:'head',shape:[[1]],color:'#567',maxSockets:0};player.equipment.head={id:'original-head',baseId:'dev_prior_helmet',sockets:[]};fieldItems.push({id:'원본 아이템',x:10,y:10});targetedFieldItem=fieldItems[0];window.__mapTestTarget=targetedFieldItem;window.__mapTestPlayer=player;window.__mapTestInventory=myInventoryItems;window.__mapTestQuest=quest;window.__mapTestOriginal=JSON.stringify({player,myInventoryItems,personalStorage,quest,currentMap,fieldItems,targetedFieldItem});window.__mapTestDungeon=JSON.stringify(MAP_DATA.dungeon);window.__mapTestAllMaps=JSON.stringify(MAP_DATA);localStorage.setItem('utu-map-editor-entrance-patterns-v1','기존 패턴 그대로')`);
     await click('#lobbyDeveloperButton');await click('#lobbyMapToolButton');
     assert.match(await evaluate(`document.querySelector('.cad-help').textContent`),/t · 타일/);
     await command('r');await cell(4,4);
@@ -49,6 +50,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(goblins.length,2);assert.deepEqual({x:goblins[0].x,y:goblins[0].y},{x:800,y:672});assert.match(goblins[1].name,/임시/);
     assert.equal(await evaluate('getCurrentLootChests().length'),0,'표시용 상자는 실제 파밍 상자로 취급하지 않음');
     assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI,hitboxes:mapTestState.showHitboxes})`),{scale:1,vision:false,ai:true,hitboxes:false},'테스트 설정 기본값');
+    await checkMapTestVisibility({evaluate,send,press,frames,click,capture});
     assert.deepEqual(await evaluate(`({radius:mapTestState.revealScale,dots:mapTestState.dotScale,range:document.getElementById('mapTestReveal').value,thickness:document.getElementById('mapTestDots').value})`),{radius:1,dots:1,range:'1',thickness:'1'},'소멸범위와 땡땡이 기본값');
     const setEffect=(id,value)=>evaluate(`(()=>{const input=document.getElementById(${JSON.stringify(id)});input.value=${JSON.stringify(String(value))};input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     await setEffect('mapTestReveal',.5);await setEffect('mapTestDots',2);
@@ -126,7 +128,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.match(await evaluate(`document.getElementById('mapTestRatio').textContent`),/높이 46 \/ 타일 64 · 타일 높이의 72%/);
     await click('#mapTestAI');assert.equal(await evaluate(`document.getElementById('mapTestAI').getAttribute('aria-pressed')`),'false');
     const setSize=percent=>evaluate(`(()=>{const s=document.getElementById('mapTestSize');s.value='${percent}';s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-    const spriteScale=()=>evaluate(`(()=>{let result=null;const old=ctx.drawImage;try{ctx.drawImage=function(img,...args){if([playerSprites.down,playerSprites.up,playerSprites.side,playerSprites.upRight,playerSprites.downRight].includes(img)){const t=ctx.getTransform();result=Math.hypot(t.a,t.b)}return old.call(this,img,...args)};gameLoop();return result}finally{ctx.drawImage=old}})()`);
+    const spriteScale=()=>evaluate(`(()=>{let result=null;const old=ctx.drawImage;try{ctx.drawImage=function(img,...args){if(result===null&&[playerSprites.down,playerSprites.up,playerSprites.side,playerSprites.upRight,playerSprites.downRight].includes(img)){const t=ctx.getTransform();result=Math.hypot(t.a,t.b)}return old.call(this,img,...args)};gameLoop();return result}finally{ctx.drawImage=old}})()`);
     const normalSprite=await spriteScale();assert.ok(normalSprite>0,'기본 플레이어 스프라이트 표시');
     await setSize(50);assert.deepEqual(await evaluate(`({width:player.width,height:player.height,scale:mapTestState.characterScale})`),{width:baseSize.width*0.5,height:baseSize.height*0.5,scale:0.5});
     assert.match(await evaluate(`document.getElementById('mapTestRatio').textContent`),/높이 23 \/ 타일 64 · 타일 높이의 36%/);
@@ -188,7 +190,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     await evaluate(`mapTestState.block.tiles[1][1]='wall';player.exp=987;quest.current=999;myInventoryItems.push({id:'test-only'});applyDamageToGoblin(999,getCombatEnemies()[0])`);
     assert.equal((await current()).tiles[1][1],saved.tiles[1][1],'테스트 복사본 변경이 편집 블록을 건드리지 않음');
     assert.equal(await evaluate('getCombatEnemies()[0].active'),false,'테스트 고블린 사망 시 기존 던전 리스폰을 사용하지 않음');
-    await setSize(50);await setEffect('mapTestReveal',2);await setEffect('mapTestDots',.5);await click('#mapTestVision');await click('#mapTestAI');await click('#mapTestHitboxes');
+    await setSize(50);await setEffect('mapTestReveal',2);await setEffect('mapTestDots',.5);await click('#mapTestVision');await click('#mapTestAI');await click('#mapTestHitboxes');await click('#mapTestGoggles');assert.equal(await evaluate(`player.equipment.head.baseId`),'dev_test_sight_goggles','고글을 착용한 상태로 테스트 종료');
     assert.deepEqual(await current(),saved,'테스트 설정은 블록 JSON에 기록되지 않음');
     await click('#mapTestReturn');
     assert.equal(await evaluate('gameState'),'mapEditor');assert.deepEqual(await current(),saved);assert.deepEqual(await evaluate('UTUMapEditor.getView()'),view,'편집 화면 시점 보존');
@@ -197,6 +199,8 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate(`document.querySelector('#cadInspector input[aria-label="파밍 상자 옵션"]').value`),'아직 적용하지 않은 입력','적용 전 옵션 입력도 보존');
     assert.equal(await evaluate(`document.getElementById('cadWidth').value`),'17','적용 전 크기 입력도 보존');
     assert.equal(await evaluate(`player===window.__mapTestPlayer && myInventoryItems===window.__mapTestInventory && quest===window.__mapTestQuest && targetedFieldItem===window.__mapTestTarget`),true,'원본 객체 복구');
+    assert.equal(await evaluate(`player.equipment.head.id`),'original-head','고글을 착용하고 나와도 기존 머리 장비 복원');assert.equal(await evaluate(`mapTestState.testActors`),null,'테스트 캐릭터 제거');
+    assert.match(await evaluate(`document.querySelector('.slot-head,[data-slot="head"]').textContent`),/기존 머리 장비 시험/,'복귀 후 장비 화면에도 원래 머리 장비 표시');
     assert.equal(await evaluate(`JSON.stringify({player,myInventoryItems,personalStorage,quest,currentMap,fieldItems,targetedFieldItem})`),await evaluate('window.__mapTestOriginal'));
     assert.equal(await evaluate('JSON.stringify(MAP_DATA.dungeon)'),await evaluate('window.__mapTestDungeon'),'던전 원본 보존');
     assert.equal(await evaluate('JSON.stringify(MAP_DATA)'),await evaluate('window.__mapTestAllMaps'),'모든 기존 맵 데이터 보존');
@@ -234,13 +238,13 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.ok(maxWallStress<5000,`대형 맵 최대 소멸 범위·점 굵기 처리가 끝나야 함: ${maxWallStress}ms`);await setEffect('mapTestReveal',1);await setEffect('mapTestDots',1);
     await click('#mapTestHitboxes');const debugStress=await evaluate(`(()=>{const start=performance.now();gameLoop();return performance.now()-start})()`);assert.ok(debugStress<5000,`대형 맵 히트박스 표시가 끝나야 함: ${debugStress}ms`);
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});await evaluate('resizeCanvas();gameLoop()');
-    const controls=await evaluate(`['mapTestReturn','mapTestSettingsToggle','mapTestSize','mapTestVision','mapTestAI','mapTestHitboxes','mapTestReveal','mapTestDots'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,left:r.left,right:r.right,top:r.top,bottom:r.bottom}})`);
+    const controls=await evaluate(`['mapTestReturn','mapTestSettingsToggle','mapTestSize','mapTestVision','mapTestAI','mapTestHitboxes','mapTestReveal','mapTestDots','mapTestControlActor','mapTestViewActor','mapTestGoggles'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {id,left:r.left,right:r.right,top:r.top,bottom:r.bottom}})`);
     for(const rect of controls)assert.ok(rect.left>=0&&rect.right<=390&&rect.top>=0&&rect.bottom<=844,`${rect.id} 작은 화면에서 표시`);
     await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
     const touchSlider=async(id,edge)=>{const p=await evaluate(`(()=>{const r=document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();return{x:${edge==='left'?'r.left+2':'r.right-2'},y:r.top+r.height/2}})()`);await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});};
     await touchSlider('mapTestReveal','left');await touchSlider('mapTestDots','right');assert.deepEqual(await evaluate(`({radius:mapTestState.revealScale,dots:mapTestState.dotScale})`),{radius:.5,dots:2},'작은 화면에서 실제 터치로 두 슬라이더 조절');
     await setEffect('mapTestReveal',1);await setEffect('mapTestDots',1);await send('Emulation.setTouchEmulationEnabled',{enabled:false});
     if(capture)await capture('map-test-mobile-settings-open');await click('#mapTestSettingsToggle');assert.equal(await evaluate(`document.getElementById('mapTestSettings').hidden`),true,'작은 화면에서도 설정 접기');assert.ok(await evaluate(`document.getElementById('mapTestToolbar').getBoundingClientRect().width`)<230,'접힌 설정창은 작은 화면에서도 폭을 줄임');if(capture)await capture('map-test-mobile-settings-closed');await click('#mapTestSettingsToggle');
-    await click('#mapTestReturn');assert.deepEqual(await current(),large);assert.equal(await evaluate('JSON.stringify(MAP_DATA.dungeon)'),await evaluate('window.__mapTestDungeon'));
+    await click('#mapTestReturn');assert.deepEqual(await current(),large);assert.equal(await evaluate('JSON.stringify(MAP_DATA.dungeon)'),await evaluate('window.__mapTestDungeon'));await evaluate(`player.equipment.head=window.__mapTestOldHead;delete ITEM_DB.dev_prior_helmet;renderEquipSlotsUI()`);
     return {size:'50~200% 표시·충돌·벽 겹침 방지 확인',vision:'60도 시야·벽 가림·토글·타깃 확인',ai:'정지·공격 차단과 추격·공격 재개 확인',restore:'편집 상태·플레이어·모든 기존 맵 보존',edge:`64×64 및 작은 화면 확인 (${Math.round(stress.elapsed)}ms)`};
 }

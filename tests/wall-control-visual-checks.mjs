@@ -6,11 +6,11 @@ import path from 'node:path';
 export async function checkWallControlVisual({evaluate,downloadDir,capture}) {
     const result=await evaluate(`(()=>{
         const cases=[],pictures=[],scenes=[['벽','wall',38/64],['기둥','pillar',38/64],['f50 벽','wall',.5],['f100 벽','wall',1]];
-        const render=(type,fake,revealScale,dotScale)=>{
+        const render=(type,fake,revealScale,dotScale,frames=8)=>{
             const c=document.createElement('canvas');c.width=320;c.height=260;const g=c.getContext('2d');
             const block={size:{width:5,height:1},tiles:[[type,type,type,type,type]],wallHitboxes:Array.from({length:5},(_,x)=>({x,y:0,left:0,top:.5,width:1,height:.5,fakeHeight:fake}))};
             const walls=UTUWall.buildBlock(block),torso={x:160,y:3,radius:2},options={revealScale,dotScale};
-            UTUWall.reset();let frame;for(let i=1;i<=8;i++)frame=UTUWall.prepareFrame(walls,160,8,1,i*100,-1,28,46,torso,options);
+            UTUWall.reset();let frame;for(let i=1;i<=frames;i++)frame=UTUWall.prepareFrame(walls,160,8,1,i*100,-1,28,46,torso,options);
             const dots=[],original=CanvasRenderingContext2D.prototype.arc;
             try{CanvasRenderingContext2D.prototype.arc=function(x,y,r,...rest){if(typeof this.fillStyle==='string'&&this.fillStyle.includes('105, 115, 130'))dots.push({x,y,r});return original.call(this,x,y,r,...rest)};
                 g.fillStyle='#008f39';g.fillRect(0,0,c.width,c.height);g.translate(0,185);UTUWall.drawBackground(g,walls,frame);g.fillStyle='#ee1010';g.fillRect(146,-24,28,46);UTUWall.drawForeground(g,frame);
@@ -24,7 +24,10 @@ export async function checkWallControlVisual({evaluate,downloadDir,capture}) {
                 const byDot=new Map();
                 for(const dot of [.5,1,2]){
                     const a=render(type,fake,radius,dot);byDot.set(dot,a);
-                    cases.push({label,radius,dot,cutRadius:a.frame.cut?.radius,bottom:a.frame.cut?.y+a.frame.cut?.radius,line:a.frame.cut?.line,partial:a.partial,inside:a.inside,dots:a.dots.length,meanDot:a.dots.reduce((n,d)=>n+d.r,0)/(a.dots.length||1),centres:a.dots.every(d=>{const angle=Math.atan2(d.y-a.frame.cut.y,d.x-a.frame.cut.x)*180/Math.PI;return !(angle< -24&&angle> -156)})});
+                    const rings=new Set(a.dots.map(d=>Math.round((Math.hypot(d.x-a.frame.cut.x,d.y-a.frame.cut.y)/a.frame.cut.radius-.78)/.115)));
+                    const repeat=radius===1&&dot===1?render(type,fake,radius,dot):null;
+                    let transitionStable=true;if(repeat){const p=render(type,fake,1,1,5),q=render(type,fake,1,1,6),angles=scene=>new Set(scene.dots.map(d=>Math.atan2(d.y-scene.frame.cut.y,d.x-scene.frame.cut.x).toFixed(5))),first=angles(p),second=angles(q);transitionStable=[...first].filter(v=>second.has(v)).length>=2;}
+                    cases.push({label,radius,dot,cutRadius:a.frame.cut?.radius,bottom:a.frame.cut?.y+a.frame.cut?.radius,line:a.frame.cut?.line,partial:a.partial,inside:a.inside,dots:a.dots.length,rings:rings.size,stable:!repeat||JSON.stringify(a.dots)===JSON.stringify(repeat.dots),transitionStable,meanDot:a.dots.reduce((n,d)=>n+d.r,0)/(a.dots.length||1),centres:a.dots.every(d=>{const angle=Math.atan2(d.y-a.frame.cut.y,d.x-a.frame.cut.x)*180/Math.PI;return !(angle< -24&&angle> -156)})});
                     if(${!!capture}&&((dot===1)||(radius===1&&(dot===.5||dot===2))))pictures.push({label,radius,dot,url:a.c.toDataURL()});
                 }
                 const small=byDot.get(.5),large=byDot.get(2);let bodyChanges=0,hitChanges=0,topChanges=0;
@@ -49,6 +52,7 @@ export async function checkWallControlVisual({evaluate,downloadDir,capture}) {
         assert.ok(item.bottom<=item.line+0.001,`${item.label}: 원이 충돌선 아래로 나가지 않음`);
         assert.equal(item.partial,false,`${item.label}: 몸통 점 일부 진입`);assert.equal(item.inside,true,`${item.label}: 몸통 점 전체 진입`);
         assert.ok(item.dots>0&&item.centres,`${item.label}: 아래·옆 가장자리에 점 표시`);
+        if(item.radius===1&&item.dot===1){assert.ok(item.rings>=2,`${item.label}: 점 두 줄 이상`);assert.equal(item.stable,true,`${item.label}: 점의 위치가 프레임마다 안정적`);assert.equal(item.transitionStable,true,`${item.label}: 소멸이 커지는 동안에도 점들이 같은 방향을 유지`);}
     }
     for(const label of ['벽','기둥','f50 벽','f100 벽'])for(const radius of [.5,1,2]){
         const a=result.cases.find(c=>c.label===label&&c.radius===radius&&c.dot===.5),b=result.cases.find(c=>c.label===label&&c.radius===radius&&c.dot===2);

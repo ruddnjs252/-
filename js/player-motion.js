@@ -79,6 +79,7 @@ function consumePlayerLandingEvent() {
 function startPlayerJump() {
     if (gameState !== "playing" || (typeof isMenuOpen !== "undefined" && isMenuOpen) ||
         player.jump || attackTimer > 0 || player.currentHp + (player.bonusHp || 0) <= 0) return false;
+    if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&typeof mapTestControlsPlayer==="function"&&!mapTestControlsPlayer())return false;
     const input = getPlayerMoveInput();
     const x = input.moving ? input.x : player.moveDirX;
     const y = input.moving ? input.y : player.moveDirY;

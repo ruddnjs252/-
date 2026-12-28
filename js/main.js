@@ -17,7 +17,8 @@
         function getPlayerVisionOrigin(centerX, centerY, walls = getVisionWalls()) {
             if (typeof isPlayerFootWallMode === "function" && isPlayerFootWallMode() &&
                 walls.some(wall => centerX >= wall.x && centerX <= wall.x + wall.w && centerY >= wall.y && centerY <= wall.y + wall.h)) {
-                const foot = getPlayerFootHitbox(centerX, centerY);
+                const scale=typeof isMapTestPlay==="function"&&isMapTestPlay()?mapTestViewer().scale:undefined;
+                const foot = getPlayerFootHitbox(centerX, centerY,scale);
                 return { x: foot.cx, y: foot.cy };
             }
             return { x: centerX, y: centerY };
@@ -67,13 +68,14 @@
             return null;
         }
         function getVisionAimAngle(centerX, centerY) {
+            if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&mapTestState.testViewer!=="self"){
+                const actor=mapTestViewer().actor;return Math.atan2(actor.moveDirY,actor.moveDirX);
+            }
             const target = getLockedMonsterTarget();
             if (target) return Math.atan2(target.y - centerY, target.x - centerX);
             return Math.atan2(player.moveDirY, player.moveDirX);
         }
         function isInsidePlayerVision(x, y, centerX, centerY) {
-            const dx = x - centerX, dy = y - centerY;
-            const distance = Math.hypot(dx, dy);
             const origin = getPlayerVisionOrigin(centerX, centerY);
             const rayX = x - origin.x, rayY = y - origin.y;
             const rayDistance = Math.hypot(rayX, rayY);
@@ -83,21 +85,29 @@
                     : getVisionWalls().some(wall => visionRayWallDistance(origin.x, origin.y, rayX / rayDistance, rayY / rayDistance, wall) < rayDistance - 0.001);
                 if (blocked) return false;
             }
-            const nearRadius = VISION_NEAR_RADIUS * (typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1);
+            return isWithinPlayerVisionCone(x,y,centerX,centerY);
+        }
+        function isWithinPlayerVisionCone(x,y,centerX,centerY) {
+            const dx=x-centerX,dy=y-centerY,distance=Math.hypot(dx,dy);
+            const scale=typeof isMapTestPlay==="function"&&isMapTestPlay()?mapTestViewer().scale:(typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1);
+            const nearRadius = VISION_NEAR_RADIUS * scale;
             if (distance <= nearRadius) return true;
             if (distance > VISION_DISTANCE) return false;
             const angle = getVisionAimAngle(centerX, centerY);
             return dx * Math.cos(angle) + dy * Math.sin(angle) >= distance * Math.cos(VISION_HALF_ANGLE);
         }
-        function isMonsterVisibleToPlayer(monster, centerX, centerY) {
+        function isMonsterVisibleToPlayer(monster, centerX, centerY, options={}) {
             const visionEnabled = isVisionEnabled();
             if (!visionEnabled) return true;
+            const viewer=typeof isMapTestPlay==="function"&&isMapTestPlay()?mapTestViewer():null;
+            const goggles=!!options.rendering&&!!viewer&&(mapTestHasGoggles(viewer)||viewer.team==="opponents");
             const radius = monster.size / 2;
-            if (isInsidePlayerVision(monster.x, monster.y, centerX, centerY)) return true;
+            const visible=(x,y)=>goggles?isWithinPlayerVisionCone(x,y,centerX,centerY):isInsidePlayerVision(x,y,centerX,centerY);
+            if (visible(monster.x, monster.y)) return true;
             // 몬스터의 몸체 가장자리 중 한 점이라도 시야에 있으면 발견한 대상으로 처리한다.
             for (let step = 0; step < 24; step++) {
                 const angle = step * Math.PI * 2 / 24;
-                if (isInsidePlayerVision(monster.x + Math.cos(angle) * radius, monster.y + Math.sin(angle) * radius, centerX, centerY)) return true;
+                if (visible(monster.x + Math.cos(angle) * radius, monster.y + Math.sin(angle) * radius)) return true;
             }
             return false;
         }
@@ -227,7 +237,9 @@
                 let nextX = player.x;
                 let nextY = player.y;
 
-                if (player.jump) {
+                if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer()){
+                    updateMapTestActorMovement(typeof isMenuOpen!=="undefined"&&isMenuOpen?{x:0,y:0,moving:false}:getPlayerMoveInput());player.walkTimer=0;
+                } else if (player.jump) {
                     const next = advancePlayerJump(typeof isMenuOpen !== "undefined" && isMenuOpen ? 0 : motionDelta);
                     nextX = next.x;
                     nextY = next.y;
@@ -416,9 +428,11 @@
             const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
             const viewW = canvas.width / curZoom;
             const viewH = canvas.height / curZoom;
+            const testViewer=typeof isMapTestPlay==="function"&&isMapTestPlay()?mapTestViewer():null;
+            const visionCenterX=testViewer?.actor.x??pCenterX,visionCenterY=testViewer?.actor.y??pCenterY;
             if (!isPracticeRoom()) {
-                camera.x = player.x - viewW / 2;
-                camera.y = player.y - viewH / 2;
+                camera.x = visionCenterX - viewW / 2;
+                camera.y = visionCenterY - viewH / 2;
                 const smallTestMap = typeof isMapTestPlay === "function" && isMapTestPlay();
                 camera.x = smallTestMap && activeBounds.width < viewW ? (activeBounds.width - viewW) / 2 : Math.max(0, Math.min(camera.x, activeBounds.width - viewW));
                 camera.y = smallTestMap && activeBounds.height < viewH ? (activeBounds.height - viewH) / 2 : Math.max(0, Math.min(camera.y, activeBounds.height - viewH));
@@ -429,7 +443,9 @@
             const wallBodyY = pCenterY + (PLAYER_FOOT_OFFSET - PLAYER_RENDER_HEIGHT / 2 - getPlayerPose().height) * wallScale;
             const wallTorso = getPlayerTorsoPoint(pCenterX,pCenterY,wallScale),wallDamage = getPlayerDamageHitbox(pCenterX,pCenterY,wallScale);
             const wallOptions = typeof isMapTestPlay === "function" && isMapTestPlay() ? {revealScale:mapTestState.revealScale,dotScale:mapTestState.dotScale} : undefined;
-            const wallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,performance.now(),wallBodyY,wallDamage.w/wallScale,wallDamage.h/wallScale,wallTorso,wallOptions) : null;
+            const wallNow=performance.now();
+            const playerWallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,wallNow,wallBodyY,wallDamage.w/wallScale,wallDamage.h/wallScale,wallTorso,wallOptions) : null;
+            const wallFrame=testViewer&&playerWallFrame?prepareMapTestWallFrame(wallNow,playerWallFrame):playerWallFrame;
 
             // === [월드 렌더링 시작 (카메라 줌인 스케일 적용)] ===
             ctx.save();
@@ -524,10 +540,12 @@
                     updateGoblinVisual(gob, motionDelta, running);
                     const visionEnabled = isVisionEnabled();
                     const hidden = visionEnabled && (typeof isMapTestPlay === "function" && isMapTestPlay()
-                        ? !isMonsterVisibleToPlayer(gob, pCenterX, pCenterY) : !isInsidePlayerVision(gob.x, gob.y, pCenterX, pCenterY));
+                        ? !isMonsterVisibleToPlayer(gob, visionCenterX, visionCenterY,{rendering:true}) : !isInsidePlayerVision(gob.x, gob.y, pCenterX, pCenterY));
                     updateMonsterRipples(gob, moved, motionDelta, hidden, visionEnabled, running);
                     if (gameState === "playing" && hidden) return;
 
+                    ctx.save();if(testViewer)clipMapTestHiddenSubject(ctx,{id:`gob:${gob.id}`,team:"opponents",actor:gob,scale:1});
+                    else if(currentMap==="dungeon")UTUWall.clipActorBehindWalls(ctx,getDungeonWallGeometry(),gob.y,{x:gob.x-gob.size/2-5,y:gob.y-gob.size-35,w:gob.size+10,h:gob.size*2+40});
                     if (player.lockedTarget === gob) {
                         ctx.beginPath();
                         ctx.arc(gob.x, gob.y, gob.size / 2, 0, Math.PI * 2);
@@ -569,6 +587,7 @@
                     ctx.textAlign = "center"; ctx.textBaseline = "middle";
                     ctx.fillText(gob.name, gob.x, tagY + 6);
                     drawEnemyHearts(ctx, gob, now);
+                    ctx.restore();
                 });
             }
 
@@ -653,6 +672,11 @@
             // 0. 걸을 때 통통 튀는 바운스(Bounce) 연산
             const isWalking = !playerPose.airborne && player.walkTimer > 0;
             const bounceY = -playerPose.height;
+
+            const hideLocalPlayer=!!testViewer&&!mapTestSubjectInVision(mapTestSubject("self"));
+            const clipLocalPlayer=!!testViewer&&(hideLocalPlayer||!mapTestMayReveal(testViewer,mapTestSubject("self")));
+            function clipTestPlayer(){if(hideLocalPlayer){ctx.beginPath();ctx.rect(0,0,0,0);ctx.clip();}else clipMapTestHiddenSubject(ctx,mapTestSubject("self"));}
+            if(clipLocalPlayer){ctx.save();clipTestPlayer();}
 
             // 1. 발밑 그림자 (원근감 및 입체감)
             ctx.save();
@@ -951,6 +975,7 @@
                 ctx.strokeStyle = "#004488"; 
                 ctx.stroke();
             }
+            if(clipLocalPlayer)ctx.restore();
 
             // [MOD-012: 용병 돌프하 렌더링]
             renderDolpha();
@@ -998,11 +1023,25 @@
 
                 // [Z-Order 2]: 정면이나 측면을 볼 때는 무기를 캐릭터 몸체 앞(나중에)에 렌더링
                 if (!weaponBehindPlayer) {
+                    if(clipLocalPlayer){ctx.save();clipTestPlayer();}
                     withPlayerBodyTransform(ctx, pCenterX, pCenterY, playerPose, renderEquippedWeapon);
+                    if(clipLocalPlayer)ctx.restore();
                 }
             }
 
+            if(testViewer)drawMapTestActors(ctx);
             if(wallFrame)UTUWall.drawForeground(ctx,wallFrame);
+            if(testViewer&&wallFrame){
+                const subject=mapTestSubject("self");ctx.save();
+                if(!hideLocalPlayer&&clipMapTestFrontSubject(ctx,subject,wallFrame)){
+                    if(clipLocalPlayer)clipTestPlayer();
+                    if(weaponBehindPlayer&&gameState==="playing")withPlayerBodyTransform(ctx,pCenterX,pCenterY,playerPose,renderEquippedWeapon);
+                    if(typeof playerSprites!=="undefined"&&playerSprites.loaded)withPlayerBodyTransform(ctx,pCenterX,pCenterY,playerPose,()=>drawPlayerSprite(ctx,pCenterX,pCenterY,playerPose));
+                    else{ctx.beginPath();ctx.arc(player.x,player.y,playerRadius,0,Math.PI*2);ctx.fillStyle="#00a2ff";ctx.fill();}
+                    if(!weaponBehindPlayer&&gameState==="playing")withPlayerBodyTransform(ctx,pCenterX,pCenterY,playerPose,renderEquippedWeapon);
+                }
+                ctx.restore();drawMapTestActors(ctx,wallFrame);drawMapTestFrontGoblins(ctx,wallFrame,visionCenterX,visionCenterY);
+            }
 
             // ★ [던전 60도 부채꼴 시야각 제한 및 암흑 마스킹 효과 (투명도 부여: 0.75)]
             if (isVisionEnabled() && gameState === "playing") {
@@ -1013,11 +1052,11 @@
                 const viewH = canvas.height / curZoom;
                 const pad = 200;
                 const walls = getVisionWalls();
-                const visionOrigin = getPlayerVisionOrigin(pCenterX, pCenterY, walls);
+                const visionOrigin = getPlayerVisionOrigin(visionCenterX, visionCenterY, walls);
                 const polygon = walls.length ? buildVisionPolygon(visionOrigin.x, visionOrigin.y, walls, Math.hypot(viewW, viewH) + pad * 4) : null;
                 const fovRadius = VISION_DISTANCE;
                 const fovHalfAngle = VISION_HALF_ANGLE;
-                const curAimAngle = getVisionAimAngle(pCenterX, pCenterY);
+                const curAimAngle = getVisionAimAngle(visionCenterX, visionCenterY);
                 // 어둠을 한 장으로 만든 후 벽에 가려지지 않은 조명 영역만 지운다.
                 if (visionMaskCanvas.width !== canvas.width || visionMaskCanvas.height !== canvas.height) {
                     visionMaskCanvas.width = canvas.width;
@@ -1035,17 +1074,28 @@
                 mask.globalCompositeOperation = "destination-out";
                 mask.fillStyle = "#000";
                 mask.beginPath();
-                mask.moveTo(pCenterX, pCenterY);
-                mask.arc(pCenterX, pCenterY, fovRadius, curAimAngle - fovHalfAngle, curAimAngle + fovHalfAngle);
+                mask.moveTo(visionCenterX, visionCenterY);
+                mask.arc(visionCenterX, visionCenterY, fovRadius, curAimAngle - fovHalfAngle, curAimAngle + fovHalfAngle);
                 mask.closePath();
                 mask.fill();
                 mask.beginPath();
-                mask.arc(pCenterX, pCenterY, VISION_NEAR_RADIUS * characterScale, 0, Math.PI * 2);
+                mask.arc(visionCenterX, visionCenterY, VISION_NEAR_RADIUS * (testViewer?.scale??characterScale), 0, Math.PI * 2);
                 mask.fill();
                 mask.restore();
+                if(testViewer&&mapTestState.testWallEntries){
+                    mask.save();mask.setTransform(ctx.getTransform());mask.beginPath();mask.moveTo(visionCenterX,visionCenterY);
+                    mask.arc(visionCenterX,visionCenterY,fovRadius,curAimAngle-fovHalfAngle,curAimAngle+fovHalfAngle);mask.closePath();
+                    const near=VISION_NEAR_RADIUS*testViewer.scale;mask.moveTo(visionCenterX+near,visionCenterY);mask.arc(visionCenterX,visionCenterY,near,0,Math.PI*2);mask.clip();
+                    mask.globalCompositeOperation="destination-out";mask.fillStyle="#000";
+                    for(const entry of mapTestState.testWallEntries){const cut=entry.frame.cut;
+                        if(!entry.visible||entry.subject.id===testViewer.id||!cut||!isWithinPlayerVisionCone(entry.subject.actor.x,entry.subject.actor.y,visionCenterX,visionCenterY))continue;
+                        mask.beginPath();mask.arc(cut.x,cut.y,cut.radius,0,Math.PI*2);mask.fill();
+                    }
+                    mask.restore();
+                }
                 // 벽과 겹친 자기 캐릭터는 시야 가림에 묻히지 않도록 한다.
-                if (visionOrigin.x !== pCenterX || visionOrigin.y !== pCenterY) {
-                    const body = getPlayerDamageHitbox(pCenterX, pCenterY, characterScale);
+                if (visionOrigin.x !== visionCenterX || visionOrigin.y !== visionCenterY) {
+                    const body = testViewer?mapTestSubjectGeometry(testViewer).body:getPlayerDamageHitbox(pCenterX, pCenterY, characterScale);
                     mask.save();
                     mask.setTransform(ctx.getTransform());
                     mask.globalCompositeOperation = "destination-out";
@@ -1067,7 +1117,7 @@
                 ctx.strokeStyle = "rgba(255, 230, 160, 0.25)";
                 ctx.lineWidth = 1.5;
                 ctx.beginPath();
-                ctx.arc(pCenterX, pCenterY, fovRadius, curAimAngle - fovHalfAngle, curAimAngle + fovHalfAngle);
+                ctx.arc(visionCenterX, visionCenterY, fovRadius, curAimAngle - fovHalfAngle, curAimAngle + fovHalfAngle);
                 ctx.stroke();
 
                 if (polygon) ctx.restore();
