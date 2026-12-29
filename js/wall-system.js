@@ -11,8 +11,8 @@ const UTUWall = (() => {
     const overlaps = (a,b) => a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
     const pointIn = (box,x,y) => x >= box.x && x <= box.x+box.w && y >= box.y && y <= box.y+box.h;
     // hh가 충돌 영역과 그 hh에 연결된 벽 그림을 함께 소유합니다.
-    function makeWall(id,type,tile,hit,visual,physics){
-        return {id,type,tile,hit,hh:{collision:physics,visual},get physics(){return this.hh.collision;},get visual(){return this.hh.visual;}};
+    function makeWall(id,type,tile,hit,visual,physics,edge=false){
+        return {id,type,tile,hit,hh:{collision:physics,visual},destruction:{bombsRequired:1,bombsReceived:0,protected:edge},get physics(){return this.hh.collision;},get visual(){return this.hh.visual;}};
     }
     // 명시된 설정은 보존하고, 설정이 없는 외곽 벽만 전면 충돌과 가짜벽 없음으로 처리합니다.
     function blockWallSettings(block,x,y,properties) {
@@ -28,9 +28,10 @@ const UTUWall = (() => {
             if(!isWall(type))return;
             const {box,fakeHeight,physicsHeight}=blockWallSettings(block,x,y,properties);
             const height=fakeHeight*size;
+            const edge=!!block.size&&(x===0||y===0||x===block.size.width-1||y===block.size.height-1);
             walls.push(makeWall(`${x},${y}`,type,{x:x*size,y:y*size,w:size,h:size},
                 {x:(x+box.left)*size,y:(y+box.top)*size,w:box.width*size,h:box.height*size},
-                {x:x*size,y:y*size-height,w:size,h:size+height},{x:x*size,y:(y+1)*size-(size+height)*physicsHeight,w:size,h:(size+height)*physicsHeight}));
+                {x:x*size,y:y*size-height,w:size,h:size+height},{x:x*size,y:(y+1)*size-(size+height)*physicsHeight,w:size,h:(size+height)*physicsHeight},edge));
         }));
         return walls;
     }
@@ -56,7 +57,17 @@ const UTUWall = (() => {
         return !walls.some(other=>other!==wall&&(pointIn(other.hit,x+(right?epsilon:-epsilon),insideY)||pointIn(other.hit,insideX,y+(bottom?epsilon:-epsilon))));
     }
     // 충돌 검사와 같은 모서리 규칙으로 실제 이동 차단 영역을 표시합니다.
-    const debugCorners=new WeakMap();
+    let debugCorners=new WeakMap();
+    // 폭탄만 이 함수를 호출합니다. 벽 하나의 그림과 두 충돌 영역을 함께 제거합니다.
+    function applyBomb(walls,id){
+        const index=walls.findIndex(w=>w.id===id);if(index<0)return {status:"missing"};
+        const wall=walls[index],state=wall.destruction;
+        if(!state||state.protected)return {status:"protected"};
+        state.bombsReceived+=1;
+        if(state.bombsReceived<state.bombsRequired)return {status:"damaged",remaining:state.bombsRequired-state.bombsReceived};
+        walls.splice(index,1);debugCorners=new WeakMap();hhEffects.animations.clear();
+        return {status:"destroyed",wall};
+    }
     function drawHitboxes(ctx,walls,bounds,lineWidth=2) {
         ctx.save();ctx.lineWidth=lineWidth;ctx.strokeStyle="#ff6767";ctx.fillStyle="rgba(255,75,75,0.18)";
         for(const wall of walls){
@@ -344,5 +355,5 @@ const UTUWall = (() => {
         c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation="destination-out";c.drawImage(view[mask],0,0);c.globalCompositeOperation="source-over";
         drawHHLayer(ctx,canvas);
     }
-    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,collides,move,traceProjectile,firstProjectileHitbox,planProjectile,revealInfo,prepareFrame,combineFrames,clipActorBehindWalls,drawBackground,drawWall,drawForeground,prepareHHView,drawHHLayer,drawBehindHH,drawHitboxes,drawPhysicsHitboxes,reset,setSpeed});
+    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,applyBomb,collides,move,traceProjectile,firstProjectileHitbox,planProjectile,revealInfo,prepareFrame,combineFrames,clipActorBehindWalls,drawBackground,drawWall,drawForeground,prepareHHView,drawHHLayer,drawBehindHH,drawHitboxes,drawPhysicsHitboxes,reset,setSpeed});
 })();

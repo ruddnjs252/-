@@ -13,17 +13,17 @@ function mapTestCollision(x, y, width, height) {
     return UTUWall.collides(mapTestState.walls,{x,y,w:width,h:height});
 }
 // 연속된 벽을 합쳐 시야 계산에 사용하는 모서리 수를 줄입니다.
-function buildMapTestVisionWalls(block) {
+function buildMapTestVisionWalls(block,walls=UTUWall.buildBlock(block)) {
     const result=[];
-    for(const wall of UTUWall.buildBlock(block)){
+    for(const wall of walls){
         const h=wall.hit,last=result[result.length-1];
         if(last&&last.y===h.y&&last.h===h.h&&Math.abs(last.x+last.w-h.x)<0.001)last.w+=h.w;
         else result.push({...h});
     }
     return result;
 }
-function buildMapTestVisionCells(block) {
-    return new Map(UTUWall.buildBlock(block).map(wall=>[wall.id,wall.hit]));
+function buildMapTestVisionCells(block,walls=UTUWall.buildBlock(block)) {
+    return new Map(walls.map(wall=>[wall.id,wall.hit]));
 }
 function getMapTestVisionWalls(radius) {
     if(!isMapTestPlay()||!mapTestState.vision)return [];
@@ -90,7 +90,7 @@ mapTestToolbar.innerHTML=`<div class="map-test-heading"><span id="mapTestMessage
     <label for="mapTestReveal">소멸범위 <output id="mapTestRevealValue">1.0배</output><input id="mapTestReveal" type="range" min="0.5" max="2" step="0.1" value="1"></label>
     <label for="mapTestDots">땡땡이 굵기 <output id="mapTestDotsValue">1.0배</output><input id="mapTestDots" type="range" min="0.5" max="2" step="0.1" value="1"></label>
     <label for="mapTestDotRows">땡땡이 줄 수 <output id="mapTestDotRowsValue">3줄</output><input id="mapTestDotRows" type="range" min="1" max="6" step="1" value="3"></label>
-    <label for="mapTestProbeMode">투척 시험<select id="mapTestProbeMode"><option value="off">끄기</option><option value="stick">박힘 시험</option><option value="bounce">튕김 시험</option></select></label><button id="mapTestClearProbes" type="button">시험 투척 지우기</button></div>
+    <label for="mapTestProbeMode">투척·폭탄 시험<select id="mapTestProbeMode"><option value="off">끄기</option><option value="stick">박힘 시험</option><option value="bounce">튕김 시험</option><option value="bomb">폭탄 시험</option></select></label><button id="mapTestClearProbes" type="button">시험 투척 지우기</button></div>
     <div id="mapTestProbeHelp" class="map-test-ratio" hidden>시험 모드에서 화면을 클릭하거나 오른쪽을 터치해 해당 방향으로 던집니다. 왼쪽 터치는 이동입니다.</div>
     <div id="mapTestRatio" class="map-test-ratio"></div><div id="mapTestHitboxLegend" class="map-test-ratio" hidden>빨강: 1번 이동 · 하늘색 점선: 2번 투사체 · 주황: 플레이어 피해 · 초록: 발 · 파랑: 소멸 기준 · 노랑: 고블린</div></div>`;
 document.body.appendChild(mapTestToolbar);
@@ -135,7 +135,9 @@ document.getElementById("mapTestDotRows").addEventListener("keydown",event=>{if(
 document.getElementById("mapTestProbeMode").addEventListener("change",event=>{
     if(!isMapTestPlay())return;mapTestState.probeMode=event.currentTarget.value;
     if(mapTestState.probeMode!=="off"&&typeof cancelBowCharging==="function")cancelBowCharging();
-    document.getElementById("mapTestProbeHelp").hidden=mapTestState.probeMode==="off";event.currentTarget.blur();
+    const help=document.getElementById("mapTestProbeHelp");help.hidden=mapTestState.probeMode==="off";
+    help.textContent=mapTestState.probeMode==="bomb"?"가까운 벽을 클릭하거나 터치해 시험 폭탄을 터뜨립니다. 외곽벽은 파괴되지 않습니다.":"시험 모드에서 화면을 클릭하거나 오른쪽을 터치해 해당 방향으로 던집니다. 왼쪽 터치는 이동입니다.";
+    event.currentTarget.blur();
 });
 document.getElementById("mapTestProbeMode").addEventListener("keydown",event=>event.stopPropagation());
 document.getElementById("mapTestClearProbes").addEventListener("click",()=>{mapTestState.probes=[];setMapTestMessage("시험 투척을 지웠습니다.");});
@@ -219,10 +221,34 @@ function updateMapTestPlay() {
 // 시험용 투척은 게임 아이템·인챈트가 아니며 테스트 종료 시 폐기합니다.
 function fireMapTestProbe(targetX,targetY){
     if(!isMapTestPlay()||mapTestState.probeMode==="off")return false;
+    if(mapTestState.probeMode==="bomb")return explodeMapTestBomb(targetX,targetY);
     const shooter=mapTestSubject(mapTestState.testControl),actor=shooter.actor,x=actor.x,y=actor.y,dx=targetX-x,dy=targetY-y,len=Math.hypot(dx,dy);
     if(len<1)return true;
     mapTestState.probes.push({x,y,vx:dx/len*12,vy:dy/len*12,mode:mapTestState.probeMode,team:shooter.team,shooter:shooter.id,life:240,bounces:0,stuck:false});
     if(mapTestState.probes.length>30)mapTestState.probes.shift();return true;
+}
+// 타일 하나만 지정하며, 발에서 타일 가장자리까지 한 칸 이내를 인접으로 시험합니다.
+function explodeMapTestBomb(targetX,targetY){
+    if(!isMapTestPlay()||mapTestState.probeMode!=="bomb")return false;
+    const x=Math.floor(targetX/MAP_TEST_TILE_SIZE),y=Math.floor(targetY/MAP_TEST_TILE_SIZE);
+    const wall=mapTestState.walls.find(w=>w.id===`${x},${y}`);
+    if(!wall){setMapTestMessage("시험 폭탄 · 벽 타일을 선택해 주세요.");return true;}
+    const subject=mapTestSubject(mapTestState.testControl);if(!subject)return false;
+    const foot=getPlayerFootHitbox(subject.actor.x,subject.actor.y,subject.scale),t=wall.tile;
+    const dx=Math.max(t.x-foot.cx,0,foot.cx-(t.x+t.w)),dy=Math.max(t.y-foot.cy,0,foot.cy-(t.y+t.h));
+    if(Math.hypot(dx,dy)>MAP_TEST_TILE_SIZE){setMapTestMessage("시험 폭탄 · 벽에 더 가까이 가세요.");return true;}
+    const result=UTUWall.applyBomb(mapTestState.walls,wall.id);
+    if(result.status==="protected"){setMapTestMessage("시험 폭탄 · 외곽벽은 임시로 파괴할 수 없습니다.");return true;}
+    if((result.status==="damaged"||result.status==="destroyed")&&typeof addVisualEffect==="function")addVisualEffect(Math.max(t.x,Math.min(foot.cx,t.x+t.w)),Math.max(t.y,Math.min(foot.cy,t.y+t.h)),22,"#ffab45");
+    if(result.status==="damaged"){setMapTestMessage(`시험 폭탄 · 파괴까지 ${result.remaining}개 남음`);return true;}
+    if(result.status==="destroyed"){
+        mapTestState.block.tiles[y][x]="floor";
+        mapTestState.visionWalls=buildMapTestVisionWalls(mapTestState.block,mapTestState.walls);
+        mapTestState.visionCells=buildMapTestVisionCells(mapTestState.block,mapTestState.walls);
+        mapTestState.visionCache=null;mapTestState.testWallEntries=null;
+        setMapTestMessage("시험 폭탄 · 벽 하나 파괴");
+    }
+    return true;
 }
 function updateMapTestProbes(){
     for(const p of mapTestState.probes){

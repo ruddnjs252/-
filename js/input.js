@@ -287,7 +287,13 @@
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const t = e.changedTouches[i];
                 if (isPracticeRoom() && t.clientX < window.innerWidth / 2) continue;
-                if(testThrow&&t.clientX<window.innerWidth/2)continue;
+                if(testThrow&&t.clientX<window.innerWidth/2){
+                    // 폭탄 시험에서는 왼쪽 화면의 벽도 선택하고, 빈 공간 터치는 이동에 남깁니다.
+                    if(mapTestState.probeMode!=="bomb")continue;
+                    const rect=canvas.getBoundingClientRect(),zoom=typeof cameraZoom!=="undefined"?cameraZoom:1;
+                    const wx=(t.clientX-rect.left)*(canvas.width/rect.width)/zoom+camera.x,wy=(t.clientY-rect.top)*(canvas.height/rect.height)/zoom+camera.y;
+                    if(!mapTestState.walls.some(w=>wx>=w.tile.x&&wx<w.tile.x+w.tile.w&&wy>=w.tile.y&&wy<w.tile.y+w.tile.h))continue;
+                }
                 if(testThrow){e.preventDefault();e.stopPropagation();}
                 handleCanvasInteraction(t.clientX, t.clientY, false);
             }

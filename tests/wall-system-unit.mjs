@@ -39,6 +39,9 @@ assert.deepEqual(plain(walls[0].tile),{x:0,y:0,w:64,h:64});
 assert.deepEqual(plain(walls[0].visual),{x:0,y:-38,w:64,h:102});
 assert.deepEqual(plain(walls[0].hit),{x:0,y:32,w:64,h:32});
 const normal=M.createBlock(),border=W.buildBlock(normal),left=border.find(w=>w.id==='0,1'),right=border.find(w=>w.id==='17,1'),top=border.find(w=>w.id==='1,0'),bottom=border.find(w=>w.id==='1,17');
+const explosiveBlock=M.createBlock();explosiveBlock.tiles[4][4]='wall';explosiveBlock.tiles[4][5]='pillar';const explosiveWalls=W.buildBlock(explosiveBlock),one=explosiveWalls.find(w=>w.id==='4,4'),hard=explosiveWalls.find(w=>w.id==='5,4'),edge=explosiveWalls.find(w=>w.id==='0,1');hard.destruction.bombsRequired=2;
+assert.equal(W.applyBomb(explosiveWalls,edge.id).status,'protected','외곽벽은 임시 보호');assert.equal(W.applyBomb(explosiveWalls,hard.id).status,'damaged','더 단단한 벽은 첫 폭발에 남음');assert.equal(hard.destruction.bombsReceived,1);assert.equal(W.applyBomb(explosiveWalls,one.id).status,'destroyed','기본 벽은 폭탄 하나에 파괴');assert.ok(!explosiveWalls.includes(one));assert.ok(explosiveWalls.includes(hard),'인접한 벽은 남음');
+assert.equal(W.collides(explosiveWalls,{x:one.hit.x+10,y:one.hit.y+10,w:1,h:1}),false,'파괴된 h로 이동 차단하지 않음');assert.equal(W.traceProjectile(explosiveWalls,one.physics.x+10,one.physics.y+10,one.physics.x+20,one.physics.y+10),null,'파괴된 hh는 투사체를 차단하지 않음');assert.equal(W.applyBomb(explosiveWalls,hard.id).status,'destroyed','벽마다 폭발 횟수 독립');assert.equal(W.applyBomb(explosiveWalls,hard.id).status,'missing','이미 파괴된 벽은 다시 폭발하지 않음');assert.equal(explosiveBlock.tiles[4][4],'wall','벽 원본 데이터는 유지');
 for(const wall of [left,right,top,bottom]){assert.deepEqual(plain(wall.hit),plain(wall.tile),'네 방향의 기본 외곽 벽은 타일 전체가 충돌');assert.deepEqual(plain(wall.visual),plain(wall.tile),'외곽 벽에는 가짜벽이 없음');}
 assert.equal(W.collides(border,{x:1,y:65,w:1,h:1}),true,'외곽 벽의 이전 빈 절반도 차단');
 assert.equal(normal.tiles[8][0],'entrance','출입구 칸은 벽으로 바꾸지 않음');
@@ -75,6 +78,7 @@ assert.equal(W.collides(walls,{x:64.2,y:32.2,w:0.5,h:0.5}),true,'이어진 벽�
 const debugWalls=W.buildBlock({tiles:[['wall','wall']]});const arcs=[];
 const debugContext={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arcTo(...args){arcs.push(args);},closePath(){},fill(){},stroke(){}};
 W.drawHitboxes(debugContext,debugWalls,null,1);assert.equal(arcs.length,4,'히트박스 표시에서도 외곽만 둥글고 이음매는 곧음');
+W.applyBomb(debugWalls,'0,0');arcs.length=0;W.drawHitboxes(debugContext,debugWalls,null,1);assert.equal(arcs.length,4,'벽 파괴 후 남은 벽의 새 모서리를 다시 계산');
 const single=W.buildBlock({tiles:[['floor','wall']]});let position={x:50,y:30};
 for(let i=0;i<30;i++)position=W.move(single,position.x,position.y,1,0,10,10,(x,y,w,h)=>W.collides(single,{x,y,w,h}));
 assert.ok(position.x>64&&position.y<30,'둥근 끝을 따라 움직임');

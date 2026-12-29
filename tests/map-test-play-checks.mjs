@@ -6,6 +6,7 @@ import {checkWallControlVisual} from './wall-control-visual-checks.mjs';
 import {checkMapTestVisibility} from './map-test-visibility-checks.mjs';
 import {checkMapTestPhysics} from './map-test-physics-checks.mjs';
 import {checkHHView} from './hh-view-checks.mjs';
+import {checkMapTestBomb} from './map-test-bomb-checks.mjs';
 
 export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}) {
     const click=async selector=>{const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('대상 없음');e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});};
@@ -54,7 +55,9 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('getCurrentLootChests().length'),0,'표시용 상자는 실제 파밍 상자로 취급하지 않음');
     assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI,hitboxes:mapTestState.showHitboxes})`),{scale:1,vision:false,ai:true,hitboxes:false},'테스트 설정 기본값');
     await checkMapTestVisibility({evaluate,send,press,frames,click,capture});
+    const wallsBeforeWeapons=await evaluate('mapTestState.walls.length');
     await checkMapTestPhysics({evaluate,send,frames,capture});
+    assert.equal(await evaluate('mapTestState.walls.length'),wallsBeforeWeapons,'화살과 시험 투척은 벽을 파괴하지 않음');
     assert.deepEqual(await evaluate(`({radius:mapTestState.revealScale,dots:mapTestState.dotScale,range:document.getElementById('mapTestReveal').value,thickness:document.getElementById('mapTestDots').value})`),{radius:1,dots:1,range:'1',thickness:'1'},'소멸범위와 땡땡이 기본값');
     const setEffect=(id,value)=>evaluate(`(()=>{const input=document.getElementById(${JSON.stringify(id)});input.value=${JSON.stringify(String(value))};input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     assert.deepEqual(await evaluate(`({rows:mapTestState.dotRows,label:document.getElementById('mapTestDotRowsValue').textContent})`),{rows:3,label:'3줄'},'땡땡이 기본 줄 수');
@@ -194,6 +197,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.ok(jump.x<=6*64-3,'점프도 발 충돌점이 벽을 통과하지 않음');
     const boundaryJump=await evaluate(`(()=>{player.x=8.5*64;player.y=15;player.moveDirX=0;player.moveDirY=-1;keys={w:true};attackTimer=0;startPlayerJump();const result=advancePlayerJump(400);resetPlayerJump();keys={};return result})()`);
     assert.ok(boundaryJump.y>=15,'점프도 출입구 밖으로 나가지 않음');
+    await checkMapTestBomb({evaluate,send,frames,press});
     await evaluate('player.currentHp=0;player.bonusHp=0;gameLoop()');assert.deepEqual(await evaluate('({x:player.x,y:player.y})'),{x:288,y:288},'테스트 중 체력이 소진되면 안전한 시작점으로 복귀');assert.ok((await evaluate('player.currentHp'))>0);
     await evaluate(`mapTestState.block.tiles[1][1]='wall';player.exp=987;quest.current=999;myInventoryItems.push({id:'test-only'});applyDamageToGoblin(999,getCombatEnemies()[0])`);
     assert.equal((await current()).tiles[1][1],saved.tiles[1][1],'테스트 복사본 변경이 편집 블록을 건드리지 않음');
@@ -216,6 +220,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('JSON.stringify(MAP_DATA)'),await evaluate('window.__mapTestAllMaps'),'모든 기존 맵 데이터 보존');
     assert.equal(await evaluate(`localStorage.getItem('utu-map-editor-entrance-patterns-v1')`),'기존 패턴 그대로');
     await click('#cadUndo');assert.equal((await current()).tiles[4][10],'pillar');assert.equal((await current()).wallHitboxes?.some(o=>o.x===10&&o.y===4),false,'복귀 후 히트박스 되돌리기 기록 보존');await click('#cadRedo');assert.deepEqual(await current(),saved,'복귀 후 다시하기 기록 보존');
+    await click('#cadTestPlay');assert.equal(await evaluate(`mapTestState.walls.some(w=>w.id==='6,4')&&mapTestState.walls.some(w=>w.id==='10,4')`),true,'같은 블록을 다시 시험하면 파괴된 벽과 기둥이 복원됨');await click('#mapTestReturn');assert.deepEqual(await current(),saved);
     await click('#cadNew');await click('#cadTestPlay');assert.match(await evaluate(`document.getElementById('mapTestMessage').textContent`),/바닥에서 시작/,'부활 스폰이 없으면 안전한 바닥 선택');
     assert.deepEqual(await evaluate(`({scale:mapTestState.characterScale,vision:mapTestState.vision,ai:mapTestState.monsterAI,hitboxes:mapTestState.showHitboxes})`),{scale:1,vision:false,ai:true,hitboxes:false},'다시 들어오면 테스트 기본값으로 초기화');
     assert.deepEqual(await evaluate(`({radius:mapTestState.revealScale,dots:mapTestState.dotScale,range:document.getElementById('mapTestReveal').value,thickness:document.getElementById('mapTestDots').value,open:!document.getElementById('mapTestSettings').hidden})`),{radius:1,dots:1,range:'1',thickness:'1',open:true},'재진입 시 슬라이더와 설정창 기본값 복원');
