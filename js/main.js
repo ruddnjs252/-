@@ -469,6 +469,7 @@
             ctx.save();
             ctx.scale(curZoom, curZoom);
             ctx.translate(-camera.x, -camera.y);
+            const hhView=wallScene?UTUWall.prepareHHView(ctx,getActiveWallGeometry(),wallFrame):null;
 
             // 타일 격자
             ctx.strokeStyle = "#3a3a3a";
@@ -482,7 +483,7 @@
 
             // 길드 오브젝트
             if (typeof isMapTestPlay === "function" && isMapTestPlay()) {
-                drawMapTestWorld(ctx,wallFrame);
+                drawMapTestWorld(ctx,wallFrame,hhView);
             } else if (isPracticeRoom()) {
                 drawPracticeWorld(ctx);
             } else if (currentMap === "guild" && typeof MAP_DATA !== "undefined") {
@@ -503,7 +504,7 @@
             // 던전 맵 오브젝트 (미로 벽, 보물 상자, 포탈, 다수 고블린)
             else if (currentMap === "dungeon" && typeof MAP_DATA !== "undefined" && MAP_DATA.dungeon) {
                 // 1. 던전 임시 미로 벽 렌더링
-                UTUWall.drawBackground(ctx,getDungeonWallGeometry(),wallFrame);
+                if(hhView)UTUWall.drawHHLayer(ctx,hhView.background);else UTUWall.drawBackground(ctx,getDungeonWallGeometry(),wallFrame);
 
                 // 2. 던전 귀환 포탈 렌더링
                 if (MAP_DATA.dungeon.portal) {
@@ -626,8 +627,7 @@
 
                 const isTarget = (fItem === targetedFieldItem);
                 const isError = (fItem.errorFlashTimer > 0);
-                ctx.save();
-                if(wallScene&&fItem.wallImpact)UTUWall.clipProjectileVisual(ctx,getActiveWallGeometry(),{x:startX-32,y:startY-48,w:itemPixelW+64,h:itemPixelH+96});
+                const drawFieldItem=ctx=>{ctx.save();
 
                 ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
                 for(let r = 0; r < h; r++) {
@@ -669,6 +669,8 @@
                 ctx.fillText(baseItem.name, fItem.x, startY - 3);
                 ctx.restore();
                 ctx.restore();
+                };
+                if(hhView&&fItem.wallImpact)UTUWall.drawBehindHH(ctx,hhView,drawFieldItem,"background");else drawFieldItem(ctx);
             });
 
             for (let i = visualEffects.length - 1; i >= 0; i--) {
@@ -1005,10 +1007,9 @@
             if (gameState === "playing") {
 
                 // [원거리 화살 투사체 렌더링]
-                if (typeof projectiles !== "undefined") {
-                    projectiles.forEach(p => {
+                if (typeof projectiles !== "undefined" && projectiles.length) {
+                    const drawArrows=ctx=>projectiles.forEach(p => {
                         ctx.save();
-                        if(wallScene)UTUWall.clipProjectileVisual(ctx,getActiveWallGeometry(),{x:p.x-32,y:p.y-32,w:64,h:64});
                         ctx.translate(p.x, p.y);
                         ctx.rotate(p.angle);
                         
@@ -1041,6 +1042,7 @@
 
                         ctx.restore();
                     });
+                    if(hhView)UTUWall.drawBehindHH(ctx,hhView,drawArrows,"background");else drawArrows(ctx);
                 }
 
                 // [Z-Order 2]: 정면이나 측면을 볼 때는 무기를 캐릭터 몸체 앞(나중에)에 렌더링
@@ -1052,7 +1054,7 @@
             }
 
             if(testViewer)drawMapTestActors(ctx);
-            if(wallFrame)UTUWall.drawForeground(ctx,wallFrame);
+            if(hhView)UTUWall.drawHHLayer(ctx,hhView.foreground);
             if(testViewer&&wallFrame){
                 const subject=mapTestSubject("self");ctx.save();
                 if(!hideLocalPlayer&&clipMapTestFrontSubject(ctx,subject,wallFrame)){
@@ -1064,7 +1066,7 @@
                 }
                 ctx.restore();drawMapTestActors(ctx,wallFrame);drawMapTestFrontGoblins(ctx,wallFrame,visionCenterX,visionCenterY);
             }
-            if(testViewer)drawMapTestProbes(ctx);
+            if(testViewer)drawMapTestProbes(ctx,hhView);
 
             // ★ [던전 60도 부채꼴 시야각 제한 및 암흑 마스킹 효과 (투명도 부여: 0.75)]
             if (isVisionEnabled() && gameState === "playing") {

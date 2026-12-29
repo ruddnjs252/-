@@ -242,13 +242,13 @@ function updateMapTestProbes(){
     }
     mapTestState.probes=mapTestState.probes.filter(p=>p.life>0);
 }
-function drawMapTestProbes(context){
-    if(!isMapTestPlay())return;context.save();context.lineWidth=4;context.lineCap="round";
-    for(const p of mapTestState.probes){const a=Math.atan2(p.vy,p.vx);context.save();
-        UTUWall.clipProjectileVisual(context,mapTestState.walls,{x:p.x-32,y:p.y-32,w:64,h:64});
-        context.strokeStyle=p.mode==="stick"?"#ffde72":"#74eeff";context.beginPath();context.moveTo(p.x-Math.cos(a)*10,p.y-Math.sin(a)*10);context.lineTo(p.x+Math.cos(a)*13,p.y+Math.sin(a)*13);context.stroke();
-        if(p.contact){context.fillStyle="#fff";context.beginPath();context.arc(p.contact.x,p.contact.y,3,0,Math.PI*2);context.fill();}context.restore();}
-    context.restore();
+function drawMapTestProbes(context,hhView){
+    if(!isMapTestPlay()||!mapTestState.probes.length)return;
+    const paint=c=>{c.save();c.lineWidth=4;c.lineCap="round";
+        for(const p of mapTestState.probes){const a=Math.atan2(p.vy,p.vx);c.strokeStyle=p.mode==="stick"?"#ffde72":"#74eeff";c.beginPath();c.moveTo(p.x-Math.cos(a)*10,p.y-Math.sin(a)*10);c.lineTo(p.x+Math.cos(a)*13,p.y+Math.sin(a)*13);c.stroke();
+            if(p.contact){c.fillStyle="#fff";c.beginPath();c.arc(p.contact.x,p.contact.y,3,0,Math.PI*2);c.fill();}}
+        c.restore();};
+    UTUWall.drawBehindHH(context,hhView||UTUWall.prepareHHView(context,mapTestState.walls,null),paint);
 }
 function damageMapTestGoblin(damage,gob,hitOptions) {
     if(!isMapTestPlay()||!mapTestState.goblins.includes(gob)||!gob.active)return;
@@ -272,7 +272,7 @@ function drawMapTestHitboxes(context,zoom,viewW,viewH) {
     for(const gob of mapTestState.goblins)if(gob.active){context.save();clipMapTestHiddenSubject(context,{id:`gob:${gob.id}`,team:"opponents",actor:gob,scale:1});context.fillRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);context.strokeRect(gob.x-gob.size/2,gob.y-gob.size/2,gob.size,gob.size);context.restore();}
     context.restore();
 }
-function drawMapTestWorld(context,wallFrame) {
+function drawMapTestWorld(context,wallFrame,hhView) {
     const block=mapTestState.block,size=MAP_TEST_TILE_SIZE;
     context.save();context.fillStyle="#292e30";context.fillRect(0,0,mapTestState.width,mapTestState.height);
     for(let y=0;y<block.size.height;y++)for(let x=0;x<block.size.width;x++){
@@ -280,7 +280,7 @@ function drawMapTestWorld(context,wallFrame) {
         if(UTUWall.isWall(tile)){context.fillStyle="#343b38";context.fillRect(px,py,size,size);}
         else {context.fillStyle=tile==="entrance"?"#83693f":"#343b38";context.fillRect(px,py,size,size);context.strokeStyle="#52605a";context.lineWidth=1;context.strokeRect(px,py,size,size);}
     }
-    UTUWall.drawBackground(context,mapTestState.walls,wallFrame);
+    if(hhView)UTUWall.drawHHLayer(context,hhView.background);else UTUWall.drawBackground(context,mapTestState.walls,wallFrame);
     context.textAlign="center";context.textBaseline="middle";context.font="bold 11px sans-serif";
     for(const object of block.objects){
         if(object.type==="mobSpawn")continue;

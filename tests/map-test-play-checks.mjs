@@ -5,6 +5,7 @@ import {checkWallVisual} from './wall-visual-checks.mjs';
 import {checkWallControlVisual} from './wall-control-visual-checks.mjs';
 import {checkMapTestVisibility} from './map-test-visibility-checks.mjs';
 import {checkMapTestPhysics} from './map-test-physics-checks.mjs';
+import {checkHHView} from './hh-view-checks.mjs';
 
 export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}) {
     const click=async selector=>{const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('대상 없음');e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});};
@@ -46,6 +47,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal(await evaluate('isMapTestPlay()'),true);assert.equal(await evaluate('mapTestState.block===UTUMapEditor.getCurrentBlock()'),false);
     await checkWallVisual({evaluate});
     await checkWallControlVisual({evaluate,downloadDir,capture});
+    await checkHHView({evaluate});
     assert.deepEqual(await evaluate('({x:player.x,y:player.y})'),{x:288,y:288},'부활 스폰에서 시작');
     const goblins=await evaluate('getCombatEnemies().map(g=>({x:g.x,y:g.y,name:g.name,active:g.active}))');
     assert.equal(goblins.length,2);assert.deepEqual({x:goblins[0].x,y:goblins[0].y},{x:800,y:672});assert.match(goblins[1].name,/임시/);

@@ -10,6 +10,10 @@ const UTUWall = (() => {
     const isWall = tile => tile === "wall" || tile === "pillar";
     const overlaps = (a,b) => a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
     const pointIn = (box,x,y) => x >= box.x && x <= box.x+box.w && y >= box.y && y <= box.y+box.h;
+    // hh가 충돌 영역과 그 hh에 연결된 벽 그림을 함께 소유합니다.
+    function makeWall(id,type,tile,hit,visual,physics){
+        return {id,type,tile,hit,hh:{collision:physics,visual},get physics(){return this.hh.collision;},get visual(){return this.hh.visual;}};
+    }
     // 명시된 설정은 보존하고, 설정이 없는 외곽 벽만 전면 충돌과 가짜벽 없음으로 처리합니다.
     function blockWallSettings(block,x,y,properties) {
         const saved=properties ? properties.get(`${x},${y}`) : (block.wallHitboxes||[]).find(box=>box.x===x&&box.y===y);
@@ -24,9 +28,9 @@ const UTUWall = (() => {
             if(!isWall(type))return;
             const {box,fakeHeight,physicsHeight}=blockWallSettings(block,x,y,properties);
             const height=fakeHeight*size;
-            walls.push({id:`${x},${y}`,type,tile:{x:x*size,y:y*size,w:size,h:size},visual:{x:x*size,y:y*size-height,w:size,h:size+height},
-                hit:{x:(x+box.left)*size,y:(y+box.top)*size,w:box.width*size,h:box.height*size},
-                physics:{x:x*size,y:(y+1)*size-(size+height)*physicsHeight,w:size,h:(size+height)*physicsHeight}});
+            walls.push(makeWall(`${x},${y}`,type,{x:x*size,y:y*size,w:size,h:size},
+                {x:(x+box.left)*size,y:(y+box.top)*size,w:box.width*size,h:box.height*size},
+                {x:x*size,y:y*size-height,w:size,h:size+height},{x:x*size,y:(y+1)*size-(size+height)*physicsHeight,w:size,h:(size+height)*physicsHeight}));
         }));
         return walls;
     }
@@ -38,10 +42,10 @@ const UTUWall = (() => {
                 for(let offset=0;offset<rect.h;offset+=config.legacySegment){
                     const h=Math.min(config.legacySegment,rect.h-offset),hit={x:rect.x,y:rect.y+offset,w:rect.w,h};
                     const tile={x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment};
-                    walls.push({id:`d${index}:${offset}`,type:"wall",hit,tile,visual:{...tile},physics:{...tile}});
+                    walls.push(makeWall(`d${index}:${offset}`,"wall",tile,hit,{...tile},{...tile}));
                 }
             }else{
-                const hit={...rect},tile={x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment};walls.push({id:`d${index}`,type:"wall",hit,tile,visual:{...tile},physics:{...tile}});
+                const hit={...rect},tile={x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment};walls.push(makeWall(`d${index}`,"wall",tile,hit,{...tile},{...tile}));
             }
         });
         return walls;
@@ -143,12 +147,6 @@ const UTUWall = (() => {
         if(!wall)return null;
         return {kind:"wall",distance:wall.t*range,x:wall.x,y:wall.y,nx:wall.nx,ny:wall.ny,wall:wall.wall};
     }
-    // 가짜벽 그림 뒤 투사체는 소멸 구멍과 관계없이 그림에 가립니다.
-    function clipProjectileVisual(ctx,walls,bounds){
-        for(const wall of walls){const v=wall.visual;if(!v||!overlaps(v,bounds))continue;
-            ctx.beginPath();ctx.rect(bounds.x,bounds.y,bounds.w,bounds.h);ctx.rect(v.x,v.y,v.w,v.h);ctx.clip("evenodd");
-        }
-    }
     function collides(walls,box) {
         for(const wall of walls){
             const b=wall.hit;if(!overlaps(box,b))continue;
@@ -193,10 +191,11 @@ const UTUWall = (() => {
         }
         return {x:px,y:py};
     }
-    const animations=new Map();let speed=config.fadeSpeed;
+    // hh의 시각 효과는 인물별 진행 상태와 관찰자별 화면을 함께 관리합니다.
+    const hhEffects={animations:new Map(),speed:config.fadeSpeed};
     let cutCanvas=null,maskCanvas=null;
-    function reset(){animations.clear();speed=config.fadeSpeed;}
-    function setSpeed(value){speed=Math.max(config.minFadeSpeed,Math.min(config.maxFadeSpeed,Number(value)||config.fadeSpeed));}
+    function reset(){hhEffects.animations.clear();hhEffects.speed=config.fadeSpeed;}
+    function setSpeed(value){hhEffects.speed=Math.max(config.minFadeSpeed,Math.min(config.maxFadeSpeed,Number(value)||config.fadeSpeed));}
     function revealInfo(walls,x,y,radius,bodyY=y,pointRadius=0) {
         // 점의 면적 전체가 벽 뒤에 있어야 합니다. 이웃한 벽의 이음매는 하나의 영역으로 취급합니다.
         const behindAt=(px,py)=>walls.some(w=>pointIn(w.visual||w.tile,px,py)&&py<w.hit.y);
@@ -210,9 +209,9 @@ const UTUWall = (() => {
         const bounded=value=>Number.isFinite(value)?Math.max(.5,Math.min(2,value)):1;
         const revealScale=bounded(options.revealScale),dotScale=bounded(options.dotScale),dotRows=Number.isInteger(options.dotRows)?Math.max(1,Math.min(6,options.dotRows)):3;
         const radius=config.revealRadius*scale*revealScale,info=revealInfo(walls,torso.x,torso.y,radius,bodyY,torso.radius);
-        const key=options.actorKey||"player",animation=animations.get(key)||{reveal:0,lastTime:0,lastInfo:null};animations.set(key,animation);
+        const key=options.actorKey||"player",animation=hhEffects.animations.get(key)||{reveal:0,lastTime:0,lastInfo:null};hhEffects.animations.set(key,animation);
         const dt=animation.lastTime?Math.max(0,Math.min((now-animation.lastTime)/1000,0.1)):0;animation.lastTime=now;
-        animation.reveal=Math.max(0,Math.min(1,animation.reveal+(info?1:-1)*dt*speed/config.fadeSeconds));
+        animation.reveal=Math.max(0,Math.min(1,animation.reveal+(info?1:-1)*dt*hhEffects.speed/config.fadeSeconds));
         if(info)animation.lastInfo=info;
         if(animation.reveal<=0&&!info)animation.lastInfo=null;
         const reveal=animation.reveal,lastInfo=animation.lastInfo;
@@ -321,6 +320,29 @@ const UTUWall = (() => {
         drawBubbles(layer,cut,frame.reveal,dotScale,foreground,[body],left,top,width,height,frame.targetRadius,frame.dotRows??3);
         layer.setTransform(1,0,0,1,0,0);ctx.drawImage(cutCanvas,left,top);
     }
-    function drawWall(ctx,wall){const v=wall.visual;ctx.fillStyle=wall.type==="pillar"?"#363949":"#272a36";ctx.fillRect(v.x,v.y,v.w,v.h);ctx.strokeStyle="#495066";ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,v.w-2,v.h-2);}
-    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,collides,move,traceProjectile,firstProjectileHitbox,planProjectile,revealInfo,prepareFrame,combineFrames,clipActorBehindWalls,clipProjectileVisual,drawBackground,drawWall,drawForeground,drawHitboxes,drawPhysicsHitboxes,reset,setSpeed});
+    function drawWall(ctx,wall){const v=wall.visual;
+        // 텍스처가 추가되면 hh의 그림 그리기만 교체하며 동일한 소멸 화면을 사용합니다.
+        if(typeof wall.hh?.drawVisual==="function"){wall.hh.drawVisual(ctx,v);return;}
+        ctx.fillStyle=wall.type==="pillar"?"#363949":"#272a36";ctx.fillRect(v.x,v.y,v.w,v.h);ctx.strokeStyle="#495066";ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,v.w-2,v.h-2);
+    }
+    // 관찰자별 hh 화면을 한 번 만들고 벽 표시와 그 뒤의 물체 가림에 함께 사용합니다.
+    let hhCanvases=null;
+    function prepareHHView(ctx,walls,frame){
+        if(!hhCanvases)hhCanvases={background:document.createElement("canvas"),foreground:document.createElement("canvas"),all:document.createElement("canvas"),content:document.createElement("canvas")};
+        const width=ctx.canvas.width,height=ctx.canvas.height,transform=ctx.getTransform();
+        for(const canvas of Object.values(hhCanvases))if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+        const clear=canvas=>{const c=canvas.getContext("2d");c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation="source-over";c.clearRect(0,0,width,height);return c;};
+        const bg=clear(hhCanvases.background);bg.setTransform(transform);drawBackground(bg,walls,frame);
+        const fg=clear(hhCanvases.foreground);fg.setTransform(transform);drawForeground(fg,frame);
+        const all=clear(hhCanvases.all);all.drawImage(hhCanvases.background,0,0);all.drawImage(hhCanvases.foreground,0,0);
+        return {background:hhCanvases.background,foreground:hhCanvases.foreground,all:hhCanvases.all,content:hhCanvases.content,effects:frame};
+    }
+    function drawHHLayer(ctx,layer){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(layer,0,0);ctx.restore();}
+    function drawBehindHH(ctx,view,paint,mask="all"){
+        const canvas=view.content,c=canvas.getContext("2d");c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation="source-over";c.clearRect(0,0,canvas.width,canvas.height);
+        c.setTransform(ctx.getTransform());c.save();paint(c);c.restore();
+        c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation="destination-out";c.drawImage(view[mask],0,0);c.globalCompositeOperation="source-over";
+        drawHHLayer(ctx,canvas);
+    }
+    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,collides,move,traceProjectile,firstProjectileHitbox,planProjectile,revealInfo,prepareFrame,combineFrames,clipActorBehindWalls,drawBackground,drawWall,drawForeground,prepareHHView,drawHHLayer,drawBehindHH,drawHitboxes,drawPhysicsHitboxes,reset,setSpeed});
 })();

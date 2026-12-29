@@ -34,6 +34,7 @@ const separate=[{id:'먼그림',hit:{x:1000,y:0,w:10,h:10},physics:{x:0,y:-80,w:
 assert.equal(W.planProjectile(separate,32,-100,0,1,300,[]).y,32,'분리된 앞쪽 그림도 통과 후 1번에 충돌');
 const block={version:'0.3',world:1,blockId:'test',memo:'',size:{width:3,height:2},tiles:[['wall','wall','pillar'],['floor','floor','floor']],objects:[],wallHitboxes:[0,1,2].map(x=>({x,y:0,left:0,top:.5,width:1,height:.5,fakeHeight:38/64}))};
 const walls=W.buildBlock(block);
+assert.equal(walls[0].hh.visual,walls[0].visual,'벽 그림은 hh가 소유');assert.equal(walls[0].hh.collision,walls[0].physics,'투사체 충돌도 같은 hh가 소유');
 assert.deepEqual(plain(walls[0].tile),{x:0,y:0,w:64,h:64});
 assert.deepEqual(plain(walls[0].visual),{x:0,y:-38,w:64,h:102});
 assert.deepEqual(plain(walls[0].hit),{x:0,y:32,w:64,h:32});
@@ -56,6 +57,7 @@ impact=shoot(x,y-100,x,y+150);assert.equal(impact.y,half.physics.y);assert.deepE
 impact=shoot(x,y+150,x,y-100);assert.equal(impact.y,half.physics.y+half.physics.h);assert.deepEqual([impact.nx,impact.ny],[0,1]);
 assert.equal(shoot(x-100,half.physics.y-1,x+100,half.physics.y-1),null,'그림 밖을 지나는 투사체는 통과');
 configured.wallHitboxes[1].physicsHeight=.5;const reduced=W.buildBlock(configured).find(w=>w.id==='6,5');assert.equal(reduced.physics.h,48);assert.equal(reduced.physics.y,reduced.tile.y+16,'2번 비율은 전체 그림 아래쪽부터 계산');
+assert.ok(W.revealInfo([reduced],reduced.tile.x+32,reduced.visual.y+4,20),'hh보다 위에 있는 연결된 f 그림도 소멸 조건에 포함');
 assert.equal(W.traceProjectile([reduced],x-100,y,x+100,y),null,'hh50 위쪽은 투사체가 통과');
 assert.throws(()=>M.parse(JSON.stringify({...configured,wallHitboxes:[{...configured.wallHitboxes[1],physicsHeight:0}]})),/히트박스/,'0% 2번 히트박스 거부');
 configured.wallHitboxes[1].fakeHeight=1;assert.equal(W.buildBlock(configured).find(w=>w.id==='6,5').visual.h,128,'f100은 원래 벽 위로 한 칸 추가');
