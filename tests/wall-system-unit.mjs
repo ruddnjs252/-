@@ -11,7 +11,10 @@ const plan=(x,y,dx,dy,targets=[],wall=sampleWall)=>{const length=Math.hypot(dx,d
 assert.equal(plan(0,10,100,0),null,'1번을 지나지 않는 가짜벽은 통과');
 assert.equal(plan(0,30,100,0,[{x:45,y:30,radius:2,id:'앞'}]).target.id,'앞','1번 앞 대상은 2번 안에서도 먼저 맞음');
 assert.deepEqual(plain(plan(0,30,100,0,[{x:70,y:30,radius:2,id:'뒤'}])).kind,'wall','1번 너머 대상은 벽에 막힘');
-assert.equal(plan(0,30,100,0).x,40,'빈 벽의 2번 면에서 충돌');
+assert.equal(plan(0,30,100,0).x,50,'2번 먼저 만나면 통과해 1번 면에 충돌');
+assert.equal(W.firstProjectileHitbox([sampleWall],0,30,100,30),'hh','2번을 먼저 만나는 경로');
+assert.equal(W.firstProjectileHitbox([sampleWall],100,30,0,30),'h','1번과 2번이 동시에 닿으면 1번 우선');
+assert.equal(W.planProjectile([sampleWall],0,30,1,0,100,[],{hhEnabled:true}).x,40,'1번을 먼저 만난 투척은 이후 2번 물리 적용');
 assert.equal(plan(45,30,30,0).x,50,'2번 안에서 발사하면 1번 면에서 충돌');
 assert.equal(plan(45,30,-30,0),null,'2번 안에서 1번 반대 방향은 통과');
 assert.equal(plan(0,30,100,0,[],{...sampleWall,physics:{x:50,y:60,w:10,h:20}}).x,50,'2번에 닿지 않으면 1번 면에서 충돌');
@@ -23,12 +26,12 @@ assert.ok(Math.abs(plan(0,20,100,0,[],cornerWall).x-55)<.001,'모서리에 정�
 assert.equal(plan(0,19,100,0,[],cornerWall),null,'1번 둥근 모서리 바깥은 통과');
 const joined=[0,1].map(i=>({id:String(i),hit:{x:i*64,y:32,w:64,h:32},physics:{x:i*64,y:-32,w:64,h:96}}));
 const seamAim=(x,y,dx,dy,targets=[])=>{const len=Math.hypot(dx,dy);return W.planProjectile(joined,x,y,dx/len,dy/len,300,targets)};
-const diagonal=seamAim(32,-100,58,150);assert.equal(diagonal.wall.id,'1');assert.ok(Math.abs(diagonal.y+32)<1e-7,'다음 타일의 1번을 향해도 이어진 벽의 첫 2번 면에서 멈춤');
-assert.equal(seamAim(96,-100,-58,150).y,-32,'반대 대각선도 첫 2번 면에서 멈춤');
+const diagonal=seamAim(32,-100,58,150);assert.equal(diagonal.wall.id,'1');assert.ok(Math.abs(diagonal.y-32)<1e-7,'대각선도 2번 통과 후 1번에서 멈춤');
+assert.equal(seamAim(96,-100,-58,150).y,32,'반대 대각선도 1번 면에서 멈춤');
 assert.equal(seamAim(58,-20,42,60).y,32,'앞 타일의 2번 내부에서 시작하면 다음 이음매가 아니라 1번 면');
 assert.equal(seamAim(32,-100,58,150,[{x:70,y:0,radius:4,id:'적'}]).target.id,'적','이어진 2번 안의 적이 1번보다 먼저면 명중');
 const separate=[{id:'먼그림',hit:{x:1000,y:0,w:10,h:10},physics:{x:0,y:-80,w:64,h:16}},{id:'벽',hit:{x:0,y:32,w:64,h:32},physics:{x:0,y:-32,w:64,h:96}}];
-assert.equal(W.planProjectile(separate,32,-100,0,1,300,[]).y,-32,'떨어져 있는 앞쪽 그림은 대상 벽의 2번 면으로 취급하지 않음');
+assert.equal(W.planProjectile(separate,32,-100,0,1,300,[]).y,32,'분리된 앞쪽 그림도 통과 후 1번에 충돌');
 const block={version:'0.3',world:1,blockId:'test',memo:'',size:{width:3,height:2},tiles:[['wall','wall','pillar'],['floor','floor','floor']],objects:[],wallHitboxes:[0,1,2].map(x=>({x,y:0,left:0,top:.5,width:1,height:.5,fakeHeight:38/64}))};
 const walls=W.buildBlock(block);
 assert.deepEqual(plain(walls[0].tile),{x:0,y:0,w:64,h:64});

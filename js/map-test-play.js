@@ -228,8 +228,9 @@ function updateMapTestProbes(){
     for(const p of mapTestState.probes){
         if(--p.life<=0||p.stuck)continue;
         const speed=Math.hypot(p.vx,p.vy),ux=p.vx/speed,uy=p.vy/speed,tip=13;
+        if(!p.firstHitbox)p.firstHitbox=UTUWall.firstProjectileHitbox(mapTestState.walls,p.x,p.y,p.x+ux*(tip+speed),p.y+uy*(tip+speed));
         const targets=mapTestSubjects().filter(s=>s.id!==p.shooter&&s.team!==p.team).map(s=>s.id.startsWith("gob:")?{x:s.actor.x,y:s.actor.y,radius:s.actor.size/2+12,id:s.id}:{bounds:mapTestSubjectGeometry(s).body,id:s.id});
-        const hit=UTUWall.planProjectile(mapTestState.walls,p.x,p.y,ux,uy,p.life*speed+tip,targets);
+        const hit=UTUWall.planProjectile(mapTestState.walls,p.x,p.y,ux,uy,p.life*speed+tip,targets,{hhEnabled:p.firstHitbox==="h"});
         if(hit&&hit.distance<=tip+speed+0.000001){
             p.x=hit.x-ux*tip;p.y=hit.y-uy*tip;
             if(hit.kind==="target"){p.stuck=true;p.life=90;p.targetId=hit.target.id;p.contact={x:hit.x,y:hit.y};setMapTestMessage("시험 투척 · 대상 명중");continue;}
@@ -243,8 +244,10 @@ function updateMapTestProbes(){
 }
 function drawMapTestProbes(context){
     if(!isMapTestPlay())return;context.save();context.lineWidth=4;context.lineCap="round";
-    for(const p of mapTestState.probes){const a=Math.atan2(p.vy,p.vx);context.strokeStyle=p.mode==="stick"?"#ffde72":"#74eeff";context.beginPath();context.moveTo(p.x-Math.cos(a)*10,p.y-Math.sin(a)*10);context.lineTo(p.x+Math.cos(a)*13,p.y+Math.sin(a)*13);context.stroke();
-        if(p.contact){context.fillStyle="#fff";context.beginPath();context.arc(p.contact.x,p.contact.y,3,0,Math.PI*2);context.fill();}}
+    for(const p of mapTestState.probes){const a=Math.atan2(p.vy,p.vx);context.save();
+        UTUWall.clipProjectileVisual(context,mapTestState.walls,{x:p.x-32,y:p.y-32,w:64,h:64});
+        context.strokeStyle=p.mode==="stick"?"#ffde72":"#74eeff";context.beginPath();context.moveTo(p.x-Math.cos(a)*10,p.y-Math.sin(a)*10);context.lineTo(p.x+Math.cos(a)*13,p.y+Math.sin(a)*13);context.stroke();
+        if(p.contact){context.fillStyle="#fff";context.beginPath();context.arc(p.contact.x,p.contact.y,3,0,Math.PI*2);context.fill();}context.restore();}
     context.restore();
 }
 function damageMapTestGoblin(damage,gob,hitOptions) {

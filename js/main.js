@@ -381,6 +381,7 @@
                                     baseId: "arrow",
                                     count: 1,
                                     rot: 0,
+                                    wallImpact: !!wallHit,
                                     x: Math.max(20, Math.min(activeBounds.width - 20, p.x)),
                                     y: Math.max(20, Math.min(activeBounds.height - 20, p.y))
                                 });
@@ -625,6 +626,8 @@
 
                 const isTarget = (fItem === targetedFieldItem);
                 const isError = (fItem.errorFlashTimer > 0);
+                ctx.save();
+                if(wallScene&&fItem.wallImpact)UTUWall.clipProjectileVisual(ctx,getActiveWallGeometry(),{x:startX-32,y:startY-48,w:itemPixelW+64,h:itemPixelH+96});
 
                 ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
                 for(let r = 0; r < h; r++) {
@@ -664,6 +667,7 @@
                 ctx.fillStyle = isError ? "#ff4444" : (isTarget ? "#ffe066" : "rgba(255, 255, 255, 0.85)");
                 ctx.shadowColor = "black"; ctx.shadowBlur = 3;
                 ctx.fillText(baseItem.name, fItem.x, startY - 3);
+                ctx.restore();
                 ctx.restore();
             });
 
@@ -1004,6 +1008,7 @@
                 if (typeof projectiles !== "undefined") {
                     projectiles.forEach(p => {
                         ctx.save();
+                        if(wallScene)UTUWall.clipProjectileVisual(ctx,getActiveWallGeometry(),{x:p.x-32,y:p.y-32,w:64,h:64});
                         ctx.translate(p.x, p.y);
                         ctx.rotate(p.angle);
                         
