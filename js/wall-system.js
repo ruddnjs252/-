@@ -73,9 +73,9 @@ const UTUWall = (() => {
         ctx.restore();
     }
     // 투사체의 한 프레임 경로에서 가장 먼저 만나는 2번 면을 찾습니다.
-    function traceProjectile(walls,x0,y0,x1,y1,radius=0) {
+    function traceProjectile(walls,x0,y0,x1,y1,radius=0,field="physics") {
         const dx=x1-x0,dy=y1-y0;let first=null;
-        for(const wall of walls){const b=wall.physics;if(!b)continue;
+        for(const wall of walls){const b=wall[field];if(!b)continue;
             const left=b.x-radius,right=b.x+b.w+radius,top=b.y-radius,bottom=b.y+b.h+radius;
             let enter=0,exit=1,nx=0,ny=0,valid=true;
             for(const [start,delta,min,max,axis] of [[x0,dx,left,right,"x"],[y0,dy,top,bottom,"y"]]){
@@ -89,6 +89,45 @@ const UTUWall = (() => {
             if(!first||enter<first.t)first={t:enter,x:x0+dx*enter,y:y0+dy*enter,nx,ny,wall};
         }
         return first;
+    }
+    // 이동 히트박스의 바깥쪽 둥근 모서리도 기존 이동 충돌과 같은 모양으로 계산합니다.
+    function traceMovement(walls,x0,y0,x1,y1){
+        const dx=x1-x0,dy=y1-y0,a=dx*dx+dy*dy;let first=null;
+        for(const wall of walls){let hit=traceProjectile([wall],x0,y0,x1,y1,0,"hit");if(!hit)continue;
+            const b=wall.hit,r=Math.min(config.cornerRadius,b.w/2,b.h/2);let rejected=false;
+            for(const [right,bottom] of [[false,false],[true,false],[false,true],[true,true]]){
+                const cx=right?b.x+b.w-r:b.x+r,cy=bottom?b.y+b.h-r:b.y+r;
+                if((right?hit.x<cx:hit.x>cx)||(bottom?hit.y<cy:hit.y>cy)||!exposed(walls,wall,right,bottom))continue;
+                if((hit.x-cx)**2+(hit.y-cy)**2<=r*r+0.000001)break;
+                const ox=x0-cx,oy=y0-cy,q=ox*dx+oy*dy,disc=q*q-a*(ox*ox+oy*oy-r*r);
+                if(!a||disc<0){rejected=true;break;}
+                const t=(-q-Math.sqrt(disc))/a,px=x0+dx*t,py=y0+dy*t;
+                if(t<0||t>1||(right?px<cx-0.000001:px>cx+0.000001)||(bottom?py<cy-0.000001:py>cy+0.000001)){rejected=true;break;}
+                hit={...hit,t,x:px,y:py,nx:(px-cx)/r,ny:(py-cy)/r};break;
+            }
+            if(!rejected&&(!first||hit.t<first.t))first=hit;
+        }
+        return first;
+    }
+    // 사거리 안에서 1번 벽과 대상 중 먼저 만날 것을 고르고, 벽이면 표시용 2번 면을 사용합니다.
+    function planProjectile(walls,x,y,ux,uy,range,targets=[]) {
+        if(!Number.isFinite(range)||range<=0)return null;
+        const endX=x+ux*range,endY=y+uy*range;
+        const wall=traceMovement(walls,x,y,endX,endY);
+        let target=null;
+        for(const item of targets){let distance;
+            if(item.bounds){const contact=traceProjectile([{physics:item.bounds}],x,y,endX,endY);if(!contact)continue;distance=contact.t*range;}
+            else {const dx=x-item.x,dy=y-item.y,dot=dx*ux+dy*uy,c=dx*dx+dy*dy-item.radius*item.radius,disc=dot*dot-c;
+                if(disc<0)continue;distance=c<=0?0:-dot-Math.sqrt(disc);}
+            if(distance<0||distance>range)continue;
+            if(!target||distance<target.distance)target={kind:"target",target:item,distance,x:x+ux*distance,y:y+uy*distance};
+        }
+        if(target&&(!wall||target.distance<wall.t*range-0.000001))return target;
+        if(!wall)return null;
+        const distance=wall.t*range,box=wall.wall.physics,inside=box&&x>=box.x&&x<=box.x+box.w&&y>=box.y&&y<=box.y+box.h;
+        const visual=!inside?traceProjectile([wall.wall],x,y,endX,endY):null;
+        const face=visual&&visual.t<=wall.t+0.000001?visual:wall;
+        return {kind:"wall",distance:face.t*range,x:face.x,y:face.y,nx:face.nx,ny:face.ny,wall:wall.wall};
     }
     function collides(walls,box) {
         for(const wall of walls){
@@ -263,5 +302,5 @@ const UTUWall = (() => {
         layer.setTransform(1,0,0,1,0,0);ctx.drawImage(cutCanvas,left,top);
     }
     function drawWall(ctx,wall){const v=wall.visual;ctx.fillStyle=wall.type==="pillar"?"#363949":"#272a36";ctx.fillRect(v.x,v.y,v.w,v.h);ctx.strokeStyle="#495066";ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,v.w-2,v.h-2);}
-    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,collides,move,traceProjectile,revealInfo,prepareFrame,combineFrames,clipActorBehindWalls,drawBackground,drawWall,drawForeground,drawHitboxes,drawPhysicsHitboxes,reset,setSpeed});
+    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,collides,move,traceProjectile,planProjectile,revealInfo,prepareFrame,combineFrames,clipActorBehindWalls,drawBackground,drawWall,drawForeground,drawHitboxes,drawPhysicsHitboxes,reset,setSpeed});
 })();

@@ -353,10 +353,23 @@
                         const wallProjectile=currentMap==="dungeon"||(typeof isMapTestPlay==="function"&&isMapTestPlay());
                         const projectileSpeed=Math.hypot(p.vx,p.vy),tipX=projectileSpeed?p.vx/projectileSpeed*17:0,tipY=projectileSpeed?p.vy/projectileSpeed*17:0;
                         const wallGeometry=wallProjectile?getActiveWallGeometry():null;
-                        const initialHit=wallProjectile?UTUWall.traceProjectile(wallGeometry,p.x,p.y,p.x+tipX,p.y+tipY):null;
-                        const wallHit=initialHit||(wallProjectile?UTUWall.traceProjectile(wallGeometry,p.x+tipX,p.y+tipY,p.x+tipX+p.vx,p.y+tipY+p.vy):null);
-                        if(initialHit){if(initialHit.t>0){p.x=initialHit.x-tipX;p.y=initialHit.y-tipY;}}
-                        else {p.x += p.vx*(wallHit?.t??1);p.y += p.vy*(wallHit?.t??1);p.traveled += projectileSpeed*(wallHit?.t??1);}
+                        let wallHit=null,resolvedTarget=null;
+                        if(wallProjectile&&!p.isHoming&&projectileSpeed){
+                            const ux=p.vx/projectileSpeed,uy=p.vy/projectileSpeed,fromX=p.launchX??p.x,fromY=p.launchY??p.y;
+                            const offset=Math.max(0,(p.x-fromX)*ux+(p.y-fromY)*uy),range=Math.max(0,p.maxDist-p.traveled)+offset+17;
+                            const targets=getCombatEnemies().filter(g=>g.active&&g.hp>0).map(g=>({x:g.x,y:g.y,radius:g.size/2+12,actor:g}));
+                            const event=UTUWall.planProjectile(wallGeometry,fromX,fromY,ux,uy,range,targets);delete p.launchX;delete p.launchY;
+                            if(event&&event.distance<=offset+17+projectileSpeed+0.000001){
+                                p.x=event.x-tipX;p.y=event.y-tipY;p.traveled+=Math.max(0,event.distance-offset-17);
+                                if(event.kind==="wall")wallHit=event;else resolvedTarget=event.target.actor;
+                            }else{p.x+=p.vx;p.y+=p.vy;p.traveled+=projectileSpeed;}
+                        }else{
+                            // 유도 화살의 경로 재검사는 추후 작업으로 남깁니다.
+                            const initialHit=wallProjectile?UTUWall.traceProjectile(wallGeometry,p.x,p.y,p.x+tipX,p.y+tipY):null;
+                            wallHit=initialHit||(wallProjectile?UTUWall.traceProjectile(wallGeometry,p.x+tipX,p.y+tipY,p.x+tipX+p.vx,p.y+tipY+p.vy):null);
+                            if(initialHit){if(initialHit.t>0){p.x=initialHit.x-tipX;p.y=initialHit.y-tipY;}}
+                            else {p.x += p.vx*(wallHit?.t??1);p.y += p.vy*(wallHit?.t??1);p.traveled += projectileSpeed*(wallHit?.t??1);}
+                        }
 
                         // 벽/장애물 충돌 검사
                         if (wallHit || (!wallProjectile && typeof checkObstacleCollision === "function" && checkObstacleCollision(p.x - 5, p.y - 5, ...(isPracticeRoom() ? [10,10] : [])))) {
@@ -379,8 +392,8 @@
                         // 던전 고블린 피격 검사 (몬스터에 박힌 화살은 회수 불가!)
                         if (getCombatEnemies().length) {
                             const gobList = getCombatEnemies();
-                            let hitGob = null;
-                            for (const gob of gobList) {
+                            let hitGob = resolvedTarget;
+                            for (const gob of (wallProjectile&&!p.isHoming?[]:gobList)) {
                                 if (!gob.active || gob.hp <= 0) continue;
                                 if (Math.hypot(gob.x - p.x, gob.y - p.y) < gob.size / 2 + 12) {
                                     hitGob = gob;

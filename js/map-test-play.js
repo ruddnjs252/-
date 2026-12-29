@@ -219,20 +219,20 @@ function updateMapTestPlay() {
 // 시험용 투척은 게임 아이템·인챈트가 아니며 테스트 종료 시 폐기합니다.
 function fireMapTestProbe(targetX,targetY){
     if(!isMapTestPlay()||mapTestState.probeMode==="off")return false;
-    const actor=mapTestSubject(mapTestState.testControl).actor,x=actor.x,y=actor.y,dx=targetX-x,dy=targetY-y,len=Math.hypot(dx,dy);
+    const shooter=mapTestSubject(mapTestState.testControl),actor=shooter.actor,x=actor.x,y=actor.y,dx=targetX-x,dy=targetY-y,len=Math.hypot(dx,dy);
     if(len<1)return true;
-    if(UTUWall.traceProjectile(mapTestState.walls,x,y,x,y)){setMapTestMessage("2번 히트박스 밖에서 시험 투척을 시작하세요.");return true;}
-    mapTestState.probes.push({x,y,vx:dx/len*12,vy:dy/len*12,mode:mapTestState.probeMode,life:240,bounces:0,stuck:false});
+    mapTestState.probes.push({x,y,vx:dx/len*12,vy:dy/len*12,mode:mapTestState.probeMode,team:shooter.team,shooter:shooter.id,life:240,bounces:0,stuck:false});
     if(mapTestState.probes.length>30)mapTestState.probes.shift();return true;
 }
 function updateMapTestProbes(){
     for(const p of mapTestState.probes){
         if(--p.life<=0||p.stuck)continue;
         const speed=Math.hypot(p.vx,p.vy),ux=p.vx/speed,uy=p.vy/speed,tip=13;
-        const initial=UTUWall.traceProjectile(mapTestState.walls,p.x,p.y,p.x+ux*tip,p.y+uy*tip);
-        const hit=initial||UTUWall.traceProjectile(mapTestState.walls,p.x+ux*tip,p.y+uy*tip,p.x+ux*tip+p.vx,p.y+uy*tip+p.vy);
-        if(hit){
-            if(initial){if(initial.t>0){p.x=hit.x-ux*tip;p.y=hit.y-uy*tip;}}else{p.x+=p.vx*hit.t;p.y+=p.vy*hit.t;}
+        const targets=mapTestSubjects().filter(s=>s.id!==p.shooter&&s.team!==p.team).map(s=>s.id.startsWith("gob:")?{x:s.actor.x,y:s.actor.y,radius:s.actor.size/2+12,id:s.id}:{bounds:mapTestSubjectGeometry(s).body,id:s.id});
+        const hit=UTUWall.planProjectile(mapTestState.walls,p.x,p.y,ux,uy,p.life*speed+tip,targets);
+        if(hit&&hit.distance<=tip+speed+0.000001){
+            p.x=hit.x-ux*tip;p.y=hit.y-uy*tip;
+            if(hit.kind==="target"){p.stuck=true;p.life=90;p.targetId=hit.target.id;p.contact={x:hit.x,y:hit.y};setMapTestMessage("시험 투척 · 대상 명중");continue;}
             p.contact={x:hit.x,y:hit.y,nx:hit.nx,ny:hit.ny,wallId:hit.wall.id};
             if(p.mode==="stick"){p.stuck=true;p.life=240;}
             else {const dot=p.vx*hit.nx+p.vy*hit.ny;p.vx-=2*dot*hit.nx;p.vy-=2*dot*hit.ny;p.x+=hit.nx*.1;p.y+=hit.ny*.1;p.bounces++;if(p.bounces>=6)p.life=0;}
