@@ -45,6 +45,10 @@ export async function checkMapTestVisibility({evaluate,send,press,frames,click,c
     pixel=await overlapPixel();assert.ok(pixel[2]>190&&pixel[0]<80,`적 시점에서는 적만 보임: ${pixel}`);if(capture)await capture('visibility-enemy-without-goggles');
     await choose('mapTestViewActor','self');await click('#mapTestGoggles');entries=await prime();assert.equal(entries.find(e=>e.id==='enemy').visible,true,'고글 착용 시 적 소멸범위 표시');
     pixel=await overlapPixel();assert.ok(pixel[2]>190&&pixel[0]<80,`고글 착용 시 겹친 적이 드러남: ${pixel}`);if(capture)await capture('visibility-self-with-goggles');
+    await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4');mapTestState.testActors.ally.x=w.tile.x+8;mapTestState.testActors.enemy.x=w.tile.x+56})()`);
+    entries=await prime();assert.ok(entries.find(e=>e.id==='ally').visible&&entries.find(e=>e.id==='enemy').visible,'고글 착용 시 겹치는 아군과 적 소멸 모두 합성 대상');
+    if(capture)await capture('visibility-merged-ally-enemy');
+    await evaluate(`(()=>{const w=mapTestState.walls.find(w=>w.id==='6,4');mapTestState.testActors.ally.x=w.tile.x+32;mapTestState.testActors.enemy.x=w.tile.x+32})()`);await prime();
     await choose('mapTestViewActor','enemy');assert.equal(await evaluate('mapTestHasGoggles(mapTestViewer())'),false,'고글은 다른 관찰자에게 공유되지 않음');entries=await prime();assert.equal(entries.find(e=>e.id==='ally').visible,false);
     await click('#mapTestGoggles');entries=await prime();assert.equal(entries.find(e=>e.id==='ally').visible,true,'적이 자기 고글을 착용하면 상대편 소멸도 드러남');await click('#mapTestGoggles');assert.equal(await evaluate(`mapTestState.testActors.enemy.equipment.head`),null,'적 고글 해제 시 머리 슬롯 복원');
     await choose('mapTestViewActor','self');await click('#mapTestGoggles');assert.equal(await evaluate(`player.equipment.head.id`),'prior-head');entries=await prime();assert.equal(entries.find(e=>e.id==='enemy').visible,false,'고글 해제 즉시 적 소멸 숨김');

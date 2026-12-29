@@ -125,7 +125,7 @@ const UTUWall = (() => {
     // 벽 뒤 판정은 충돌 중심, 원의 중심은 화면에 그린 몸 중심을 사용합니다.
     function prepareFrame(walls,x,y,scale,now,bodyY=y,bodyWidth=32,bodyHeight=46,torso={x,y,radius:0},options={}) {
         const bounded=value=>Number.isFinite(value)?Math.max(.5,Math.min(2,value)):1;
-        const revealScale=bounded(options.revealScale),dotScale=bounded(options.dotScale);
+        const revealScale=bounded(options.revealScale),dotScale=bounded(options.dotScale),dotRows=Number.isInteger(options.dotRows)?Math.max(1,Math.min(6,options.dotRows)):3;
         const radius=config.revealRadius*scale*revealScale,info=revealInfo(walls,torso.x,torso.y,radius,bodyY,torso.radius);
         const key=options.actorKey||"player",animation=animations.get(key)||{reveal:0,lastTime:0,lastInfo:null};animations.set(key,animation);
         const dt=animation.lastTime?Math.max(0,Math.min((now-animation.lastTime)/1000,0.1)):0;animation.lastTime=now;
@@ -138,7 +138,7 @@ const UTUWall = (() => {
         const cut=current&&reveal>0?{...current,y:Math.min(bodyY,current.line-radius*reveal),radius:radius*reveal}:null;
         const range=Math.max(radius,bodyHeight*scale)+4;
         const foreground=walls.filter(w=>y<=w.hit.y&&w.visual.x<x+range&&w.visual.x+w.visual.w>x-range&&w.visual.y<bodyY+range&&w.visual.y+w.visual.h>bodyY-range);
-        return {foreground,foregroundSet:new Set(foreground),cut,reveal,dotScale,targetRadius:radius,body:{x:x-bodyWidth*scale/2,y:bodyY-bodyHeight*scale/2,w:bodyWidth*scale,h:bodyHeight*scale}};
+        return {foreground,foregroundSet:new Set(foreground),cut,reveal,dotScale,dotRows,targetRadius:radius,body:{x:x-bodyWidth*scale/2,y:bodyY-bodyHeight*scale/2,w:bodyWidth*scale,h:bodyHeight*scale}};
     }
     // 플레이어 뒤에 놓일 벽은 바닥 위에 먼저 그립니다. 전경 벽은 아직 그리지 않습니다.
     function drawBackground(ctx,walls,frame) {
@@ -151,21 +151,21 @@ const UTUWall = (() => {
             context.beginPath();context.rect(-100000,-100000,200000,200000);context.rect(v.x,v.y,v.w,v.h);context.clip("evenodd");
         }
     }
-    // 원의 아래·옆에 서로 다른 크기의 점 세 줄을 일정한 위치로 배치합니다.
-    function drawBubbles(layer,cut,reveal,dotScale,walls,bodies,left,top,width,height,targetRadius=cut.radius){
+    // 원의 아래·옆에 서로 다른 크기의 점을 일정한 위치로 배치합니다.
+    function drawBubbles(layer,cut,reveal,dotScale,walls,bodies,left,top,width,height,targetRadius=cut.radius,dotRows=3){
         const r=cut.radius,gap=config.dotSpacing,start=-24*Math.PI/180,end=204*Math.PI/180;
         layer.save();layer.beginPath();layer.moveTo(cut.x,cut.y);layer.arc(cut.x,cut.y,r*1.12+config.dotSize*dotScale*2,start,end);layer.closePath();layer.clip();
         layer.beginPath();for(const wall of walls){const v=wall.visual;layer.rect(v.x,v.y,v.w,v.h);}layer.clip();
         for(const protectedArea of [...walls.map(w=>w.hit),...bodies]){layer.beginPath();layer.rect(left,top,width,height);layer.rect(protectedArea.x,protectedArea.y,protectedArea.w,protectedArea.h);layer.clip("evenodd");}
-        for(let row=0;row<3;row++){
-            const factor=.78+row*.115,ring=r*factor,count=Math.max(6,Math.ceil((end-start)*targetRadius*factor/gap));
+        for(let row=0;row<dotRows;row++){
+            const factor=1.01-(dotRows-1-row)*.115,ring=r*factor,count=Math.max(6,Math.ceil((end-start)*targetRadius*factor/gap));
             for(let i=0;i<=count;i++){
                 const seed=(Math.imul(i+1,2654435761)^Math.imul(row+1,2246822519))>>>0;
                 const shift=((seed%101)/100-.5)*.38,angle=start+(end-start)*Math.max(0,Math.min(1,(i+shift)/count));
                 const rr=ring+(((seed>>>8)%101)/100-.5)*Math.min(3,r*.035),px=cut.x+Math.cos(angle)*rr,py=cut.y+Math.sin(angle)*rr;
                 if(!walls.some(w=>pointIn(w.visual,px,py))||walls.some(w=>pointIn(w.hit,px,py))||bodies.some(b=>pointIn(b,px,py)))continue;
                 const variation=.78+((seed>>>16)%45)/100,dot=config.dotSize*dotScale*variation*(.55+.45*reveal);
-                layer.fillStyle=`rgba(105,115,130,${(.42+row*.19)*reveal})`;layer.beginPath();layer.arc(px,py,dot,0,Math.PI*2);layer.fill();
+                layer.fillStyle=`rgba(105,115,130,${Math.min(1,.42+row*.19)*reveal})`;layer.beginPath();layer.arc(px,py,dot,0,Math.PI*2);layer.fill();
             }
         }
         layer.restore();
@@ -175,7 +175,7 @@ const UTUWall = (() => {
         const foregroundSet=new Set(),cuts=[],bodies=[];
         for(const entry of entries){const frame=entry.frame;if(!frame)continue;
             for(const wall of frame.foreground)foregroundSet.add(wall);
-            if(entry.bodyVisible!==false)bodies.push(frame.body);if(entry.visible&&frame.cut)cuts.push({cut:frame.cut,reveal:frame.reveal,dotScale:frame.dotScale,targetRadius:frame.targetRadius});
+            if(entry.bodyVisible!==false)bodies.push(frame.body);if(entry.visible&&frame.cut)cuts.push({cut:frame.cut,reveal:frame.reveal,dotScale:frame.dotScale,dotRows:frame.dotRows,targetRadius:frame.targetRadius});
         }
         return {foreground:[...foregroundSet],foregroundSet,cuts,bodies,allWalls:walls};
     }
@@ -194,7 +194,19 @@ const UTUWall = (() => {
             mask.globalCompositeOperation="destination-out";mask.fillStyle="#000";for(const other of nearby){const h=other.hit;mask.fillRect(h.x,h.y,h.w,h.h);}mask.globalCompositeOperation="source-over";
             layer.setTransform(1,0,0,1,0,0);layer.globalCompositeOperation="destination-out";layer.drawImage(maskCanvas,0,0);layer.globalCompositeOperation="source-over";layer.translate(-left,-top);
             layer.save();for(const other of nearby){const h=other.hit;layer.beginPath();layer.rect(left,top,width,height);layer.rect(h.x,h.y,h.w,h.h);layer.clip("evenodd");}
-            for(const value of visible)drawBubbles(layer,value.cut,value.reveal,value.dotScale??1,[wall],frame.bodies,left,top,width,height,value.targetRadius);
+            for(let i=0;i<visible.length;i++){
+                const value=visible[i],cut=value.cut;
+                // 동일한 원은 한 번만 그리고, 다른 표시 가능한 원 내부는 점을 지웁니다.
+                if(visible.some((other,j)=>j<i&&other.cut.x===cut.x&&other.cut.y===cut.y&&other.cut.radius===cut.radius))continue;
+                layer.save();
+                for(let j=0;j<visible.length;j++){
+                    const other=visible[j].cut;
+                    if(j===i||(other.x===cut.x&&other.y===cut.y&&other.radius===cut.radius))continue;
+                    layer.beginPath();layer.rect(left,top,width,height);layer.moveTo(other.x+other.radius,other.y);layer.arc(other.x,other.y,other.radius,0,Math.PI*2);layer.clip("evenodd");
+                }
+                drawBubbles(layer,cut,value.reveal,value.dotScale??1,[wall],frame.bodies,left,top,width,height,value.targetRadius,value.dotRows??3);
+                layer.restore();
+            }
             layer.restore();layer.setTransform(1,0,0,1,0,0);ctx.drawImage(cutCanvas,left,top);
         }
     }
@@ -223,7 +235,7 @@ const UTUWall = (() => {
         mask.globalCompositeOperation="source-over";
         layer.setTransform(1,0,0,1,0,0);layer.globalCompositeOperation="destination-out";layer.drawImage(maskCanvas,0,0);layer.globalCompositeOperation="source-over";
         layer.translate(-left,-top);
-        drawBubbles(layer,cut,frame.reveal,dotScale,foreground,[body],left,top,width,height,frame.targetRadius);
+        drawBubbles(layer,cut,frame.reveal,dotScale,foreground,[body],left,top,width,height,frame.targetRadius,frame.dotRows??3);
         layer.setTransform(1,0,0,1,0,0);ctx.drawImage(cutCanvas,left,top);
     }
     function drawWall(ctx,wall){const v=wall.visual;ctx.fillStyle=wall.type==="pillar"?"#363949":"#272a36";ctx.fillRect(v.x,v.y,v.w,v.h);ctx.strokeStyle="#495066";ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,v.w-2,v.h-2);}

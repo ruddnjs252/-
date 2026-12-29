@@ -58,6 +58,29 @@ export async function checkWallControlVisual({evaluate,downloadDir,capture}) {
         const a=result.cases.find(c=>c.label===label&&c.radius===radius&&c.dot===.5),b=result.cases.find(c=>c.label===label&&c.radius===radius&&c.dot===2);
         assert.ok(Math.abs(b.meanDot/a.meanDot-4)<1e-7,`${label}: 점 굵기 최소·최대 적용`);
     }
+    const union=await evaluate(`(()=>{
+        const wall={type:'wall',visual:{x:0,y:0,w:320,h:200},hit:{x:0,y:180,w:320,h:20}},walls=[wall];
+        const make=(x,rows=3)=>({foreground:walls,cut:{x,y:90,radius:82},reveal:1,dotScale:1,dotRows:rows,targetRadius:82,body:{x:-100,y:-100,w:1,h:1}});
+        const render=(xs,rows,shown=xs.map(()=>true))=>{
+            const c=document.createElement('canvas');c.width=320;c.height=200;const g=c.getContext('2d');g.fillStyle='#008f39';g.fillRect(0,0,320,200);
+            const frame=UTUWall.combineFrames(walls,xs.map((x,i)=>({frame:make(x,rows),visible:shown[i]})));UTUWall.drawForeground(g,frame);return g.getImageData(0,0,320,200).data;
+        };
+        const one=render([120],3),onePlain=render([120],0),merged=render([120,200],3),plain=render([120,200],0),same=render([120,120],3),samePlain=render([120,120],0),hidden=render([120,200],3,[true,false]),few=render([120],1),many=render([120],6);
+        let interior=0,outer=0,sameDots=0,oneDots=0,fewDots=0,manyDots=0,hiddenDiff=0;
+        for(let y=1;y<179;y++)for(let x=1;x<319;x++){
+            const p=(y*320+x)*4,diff=(a,b)=>a[p]!==b[p]||a[p+1]!==b[p+1]||a[p+2]!==b[p+2];
+            const d1=Math.hypot(x-120,y-90),d2=Math.hypot(x-200,y-90);
+            if(diff(merged,plain)){if(d1<79&&d2<79)interior++;else outer++;}
+            if(diff(one,onePlain))oneDots++;if(diff(same,samePlain))sameDots++;
+            if(diff(few,onePlain))fewDots++;if(diff(many,onePlain))manyDots++;if(diff(hidden,one))hiddenDiff++;
+        }
+        return {interior,outer,sameDots,oneDots,fewDots,manyDots,hiddenDiff};
+    })()`);
+    assert.equal(union.interior,0,`겹친 원 내부의 점 제거: ${JSON.stringify(union)}`);
+    assert.ok(union.outer>0,'합쳐진 소멸의 바깥쪽 점 유지');
+    assert.ok(union.sameDots>0&&Math.abs(union.sameDots-union.oneDots)<20,'완전히 겹친 소멸에도 점을 한 번 표시');
+    assert.ok(union.manyDots>union.fewDots*2,'줄 수를 늘리면 실제 표시되는 점이 증가');
+    assert.equal(union.hiddenDiff,0,'보이지 않는 적의 소멸은 표시된 범위와 합치지 않음');
     if(capture&&downloadDir){for(const pic of result.pictures){const name=`wall-${pic.label}-${pic.radius}-${pic.dot}.png`,file=path.join(downloadDir,name);fs.writeFileSync(file,Buffer.from(pic.url.split(',')[1],'base64'));}console.log(`소멸범위·점 굵기 장면: ${downloadDir}`);}
     console.log('벽·기둥·f50·f100: 범위·굵기 최소/기본/최대와 몸·히트박스·윗부분 보호 검사 통과');
 }

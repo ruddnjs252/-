@@ -61,7 +61,7 @@ function prepareMapTestWallFrame(now,playerFrame){
         if(subject.id!=="self"){
             const g=mapTestSubjectGeometry(subject);
             frame=UTUWall.prepareFrame(mapTestState.walls,g.x,g.y,subject.scale,now,g.bodyY,g.body.w/subject.scale,g.body.h/subject.scale,g.torso,
-                {actorKey:subject.id,revealScale:mapTestState.revealScale,dotScale:mapTestState.dotScale});
+                {actorKey:subject.id,revealScale:mapTestState.revealScale,dotScale:mapTestState.dotScale,dotRows:mapTestState.dotRows});
         }
         const inVision=mapTestSubjectInVision(subject),visible=mapTestMayReveal(viewer,subject)&&inVision;
         entries.push({subject,frame,visible,bodyVisible:inVision&&(visible||!mapTestSubjectBehind(subject))});
