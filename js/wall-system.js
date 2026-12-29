@@ -86,7 +86,7 @@ const UTUWall = (() => {
             }
             if(!valid||enter<0||enter>1||exit<0)continue;
             if(nx===0&&ny===0){if(Math.abs(dx)>=Math.abs(dy))nx=-Math.sign(dx)||1;else ny=-Math.sign(dy)||1;}
-            if(!first||enter<first.t)first={t:enter,x:x0+dx*enter,y:y0+dy*enter,nx,ny,wall};
+            if(!first||enter<first.t)first={t:enter,exitT:exit,x:x0+dx*enter,y:y0+dy*enter,nx,ny,wall};
         }
         return first;
     }
@@ -124,9 +124,21 @@ const UTUWall = (() => {
         }
         if(target&&(!wall||target.distance<wall.t*range-0.000001))return target;
         if(!wall)return null;
-        const distance=wall.t*range,box=wall.wall.physics,inside=box&&x>=box.x&&x<=box.x+box.w&&y>=box.y&&y<=box.y+box.h;
-        const visual=!inside?traceProjectile([wall.wall],x,y,endX,endY):null;
-        const face=visual&&visual.t<=wall.t+0.000001?visual:wall;
+        const visual=traceProjectile([wall.wall],x,y,endX,endY);let face=wall;
+        if(visual&&visual.t<=wall.t+0.000001){
+            // 경로를 따라 이어진 2번 영역은 한 덩어리로 취급해 타일 이음매를 벽면으로 오인하지 않습니다.
+            const intervals=[];
+            for(const item of walls){const entry=traceProjectile([item],x,y,endX,endY);if(entry&&entry.t<=visual.t+1e-9)intervals.push(entry);}
+            intervals.sort((a,b)=>a.t-b.t);
+            let start=visual.t,end=visual.exitT,entry=visual,group=null;
+            for(const candidate of intervals){
+                if(!group||candidate.t>group.end+1e-9)group={start:candidate.t,end:candidate.exitT,entry:candidate};
+                else group.end=Math.max(group.end,candidate.exitT);
+            }
+            if(group&&group.start<=visual.t+1e-9&&group.end>=visual.t-1e-9)({start,end,entry}=group);
+            // 시작점이 이어진 2번 내부라면 1번 면에 충돌시킵니다.
+            if(start>1e-9)face=entry;
+        }
         return {kind:"wall",distance:face.t*range,x:face.x,y:face.y,nx:face.nx,ny:face.ny,wall:wall.wall};
     }
     function collides(walls,box) {
