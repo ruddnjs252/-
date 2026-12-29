@@ -15,17 +15,18 @@ const UTUWall = (() => {
         const saved=properties ? properties.get(`${x},${y}`) : (block.wallHitboxes||[]).find(box=>box.x===x&&box.y===y);
         const edge=block.tiles[y]?.[x]==="wall" && block.size && (x===0||y===0||x===block.size.width-1||y===block.size.height-1);
         return {box:saved|| (edge?{left:0,top:0,width:1,height:1}:config.defaultBox),
-            fakeHeight:saved?.fakeHeight ?? (edge?0:config.wallHeight/config.tileSize)};
+            fakeHeight:saved?.fakeHeight ?? (edge?0:config.wallHeight/config.tileSize),physicsHeight:saved?.physicsHeight ?? 1};
     }
     function buildBlock(block,size=config.tileSize) {
         const properties=new Map((block.wallHitboxes||[]).map(box=>[`${box.x},${box.y}`,box]));
         const walls=[];
         block.tiles.forEach((row,y)=>row.forEach((type,x)=>{
             if(!isWall(type))return;
-            const {box,fakeHeight}=blockWallSettings(block,x,y,properties);
+            const {box,fakeHeight,physicsHeight}=blockWallSettings(block,x,y,properties);
             const height=fakeHeight*size;
             walls.push({id:`${x},${y}`,type,tile:{x:x*size,y:y*size,w:size,h:size},visual:{x:x*size,y:y*size-height,w:size,h:size+height},
-                hit:{x:(x+box.left)*size,y:(y+box.top)*size,w:box.width*size,h:box.height*size}});
+                hit:{x:(x+box.left)*size,y:(y+box.top)*size,w:box.width*size,h:box.height*size},
+                physics:{x:x*size,y:(y+1)*size-(size+height)*physicsHeight,w:size,h:(size+height)*physicsHeight}});
         }));
         return walls;
     }
@@ -37,10 +38,10 @@ const UTUWall = (() => {
                 for(let offset=0;offset<rect.h;offset+=config.legacySegment){
                     const h=Math.min(config.legacySegment,rect.h-offset),hit={x:rect.x,y:rect.y+offset,w:rect.w,h};
                     const tile={x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment};
-                    walls.push({id:`d${index}:${offset}`,type:"wall",hit,tile,visual:{...tile}});
+                    walls.push({id:`d${index}:${offset}`,type:"wall",hit,tile,visual:{...tile},physics:{...tile}});
                 }
             }else{
-                const hit={...rect},tile={x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment};walls.push({id:`d${index}`,type:"wall",hit,tile,visual:{...tile}});
+                const hit={...rect},tile={x:hit.x,y:hit.y-config.legacySegment,w:hit.w,h:hit.h+config.legacySegment};walls.push({id:`d${index}`,type:"wall",hit,tile,visual:{...tile},physics:{...tile}});
             }
         });
         return walls;
@@ -65,6 +66,29 @@ const UTUWall = (() => {
             ctx.lineTo(x,y+tl);if(tl)ctx.arcTo(x,y,x+tl,y,tl);else ctx.lineTo(x,y);ctx.closePath();ctx.fill();ctx.stroke();
         }
         ctx.restore();
+    }
+    function drawPhysicsHitboxes(ctx,walls,bounds,lineWidth=2) {
+        ctx.save();ctx.lineWidth=lineWidth;ctx.strokeStyle="#54dcff";ctx.setLineDash([5*lineWidth,3*lineWidth]);
+        for(const wall of walls){const b=wall.physics;if(!b||(bounds&&!overlaps(b,bounds)))continue;ctx.strokeRect(b.x,b.y,b.w,b.h);}
+        ctx.restore();
+    }
+    // 투사체의 한 프레임 경로에서 가장 먼저 만나는 2번 면을 찾습니다.
+    function traceProjectile(walls,x0,y0,x1,y1,radius=0) {
+        const dx=x1-x0,dy=y1-y0;let first=null;
+        for(const wall of walls){const b=wall.physics;if(!b)continue;
+            const left=b.x-radius,right=b.x+b.w+radius,top=b.y-radius,bottom=b.y+b.h+radius;
+            let enter=0,exit=1,nx=0,ny=0,valid=true;
+            for(const [start,delta,min,max,axis] of [[x0,dx,left,right,"x"],[y0,dy,top,bottom,"y"]]){
+                if(Math.abs(delta)<1e-9){if(start<min||start>max){valid=false;break;}continue;}
+                let a=(min-start)/delta,c=(max-start)/delta,sign=-Math.sign(delta);if(a>c)[a,c]=[c,a];
+                if(a>enter){enter=a;nx=axis==="x"?sign:0;ny=axis==="y"?sign:0;}
+                exit=Math.min(exit,c);if(enter>exit){valid=false;break;}
+            }
+            if(!valid||enter<0||enter>1||exit<0)continue;
+            if(nx===0&&ny===0){if(Math.abs(dx)>=Math.abs(dy))nx=-Math.sign(dx)||1;else ny=-Math.sign(dy)||1;}
+            if(!first||enter<first.t)first={t:enter,x:x0+dx*enter,y:y0+dy*enter,nx,ny,wall};
+        }
+        return first;
     }
     function collides(walls,box) {
         for(const wall of walls){
@@ -239,5 +263,5 @@ const UTUWall = (() => {
         layer.setTransform(1,0,0,1,0,0);ctx.drawImage(cutCanvas,left,top);
     }
     function drawWall(ctx,wall){const v=wall.visual;ctx.fillStyle=wall.type==="pillar"?"#363949":"#272a36";ctx.fillRect(v.x,v.y,v.w,v.h);ctx.strokeStyle="#495066";ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,v.w-2,v.h-2);}
-    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,collides,move,revealInfo,prepareFrame,combineFrames,clipActorBehindWalls,drawBackground,drawWall,drawForeground,drawHitboxes,reset,setSpeed});
+    return Object.freeze({config,isWall,blockWallSettings,buildBlock,buildDungeon,collides,move,traceProjectile,revealInfo,prepareFrame,combineFrames,clipActorBehindWalls,drawBackground,drawWall,drawForeground,drawHitboxes,drawPhysicsHitboxes,reset,setSpeed});
 })();

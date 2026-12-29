@@ -33,6 +33,8 @@ export async function checkPlayerMotion({ send, evaluate, until, capture }) {
     assert.ok(dungeonWall.front.body.y<1410&&dungeonWall.front.body.y+dungeonWall.front.body.h>1380,'던전 벽 앞에서 몸은 벽과 겹침');
     assert.ok(dungeonWall.behind.foot.y+dungeonWall.behind.foot.h<=1380+0.001&&dungeonWall.behind.y>=1350&&dungeonWall.behind.reveal&&!dungeonWall.behind.collision,'던전 벽 뒤 몸통 판정과 발 충돌');
     assert.equal(dungeonWall.unchanged,true,'던전 원본 벽 배치 유지');
+    const dungeonProjectile=await evaluate(`(()=>{const saved=projectiles,effects=visualEffects,active=MAP_DATA.dungeon.goblins.map(g=>g.active),original=JSON.stringify(MAP_DATA.dungeon.walls);try{MAP_DATA.dungeon.goblins.forEach(g=>g.active=false);projectiles=[{type:'arrow',x:1200,y:1320,vx:0,vy:50,angle:Math.PI/2,traveled:0,maxDist:500,damage:1,isPickable:false}];visualEffects=[];const walk=checkObstacleCollision(1198,1358,4,4);gameLoop();return {walk,arrows:projectiles.length,unchanged:JSON.stringify(MAP_DATA.dungeon.walls)===original}}finally{projectiles=saved;visualEffects=effects;MAP_DATA.dungeon.goblins.forEach((g,i)=>g.active=active[i])}})()`);
+    assert.equal(dungeonProjectile.walk,false,'던전 가짜벽은 이동 허용');assert.equal(dungeonProjectile.arrows,0,'던전 화살은 가짜벽 2번에 충돌');assert.equal(dungeonProjectile.unchanged,true,'던전 벽 데이터 변경 없음');
     if(capture)await capture('dungeon-wall-reveal');
     const hiddenEnemy=await evaluate(`(()=>{const list=MAP_DATA.dungeon.goblins,saved=list.map(g=>structuredClone(g)),oldDraw=drawGoblinSprite;let calls=0;try{
         for(const g of list)g.active=false;const gob=list[0];Object.assign(gob,{active:true,x:1235,y:1360,speed:0,hp:6,maxHp:6});player.x=1200;player.y=1360;player.moveDirX=1;player.moveDirY=0;player.lockedTarget=null;keys={};UTUWall.reset();

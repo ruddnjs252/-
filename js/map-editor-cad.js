@@ -21,7 +21,7 @@
           <details class="cad-blocks"><summary>열린 블록 · 크기</summary><div id="cadBlockList" class="cad-block-list"></div>
             <div class="cad-size"><input id="cadWidth" type="number" min="1" max="64" aria-label="블록 가로"><span>×</span><input id="cadHeight" type="number" min="1" max="64" aria-label="블록 세로"><button id="cadResize" class="cad-btn" type="button">적용</button></div></details>
         </div>
-        <details class="cad-floating cad-help" open><summary>명령어 예시</summary><p>b 벽 · p 기둥 · d 출입구 · t · 타일<br>m 몹 · c 상자 · s 계단<br>n NPC 스폰 · r 부활 스폰 · del 지우기</p><p>벽 예: b h100 f0 · b h50 f50<br>h: 히트박스 높이 1~100%<br>f: 위쪽 가짜벽 높이 0~100%<br>외곽 기본 벽: h100 f0</p><p>명령 입력 후 Enter · 예: c n<br>휠 확대/축소 · 휠 누름 이동<br>Ctrl+C 영역 선택 · Ctrl+V 붙여넣기<br>Esc 선택 취소 · 칸 클릭으로 배치물 관리</p><p>자동 저장은 이 브라우저와 주소에만 유지됩니다. 브라우저 데이터를 지우면 사라지므로 JSON으로도 저장해 주세요.</p></details>
+        <details class="cad-floating cad-help" open><summary>명령어 예시</summary><p>b 벽 · p 기둥 · d 출입구 · t · 타일<br>m 몹 · c 상자 · s 계단<br>n NPC 스폰 · r 부활 스폰 · del 지우기</p><p>벽 예: b h100 f0 · b h50 f50 hh100<br>h: 이동 히트박스 높이 1~100%<br>f: 위쪽 가짜벽 높이 0~100%<br>hh: 그림 전체 기준 투사체 높이 1~100%, 기본 100%<br>외곽 기본 벽: h100 f0 hh100</p><p>명령 입력 후 Enter · 예: c n<br>휠 확대/축소 · 휠 누름 이동<br>Ctrl+C 영역 선택 · Ctrl+V 붙여넣기<br>Esc 선택 취소 · 칸 클릭으로 배치물 관리</p><p>자동 저장은 이 브라우저와 주소에만 유지됩니다. 브라우저 데이터를 지우면 사라지므로 JSON으로도 저장해 주세요.<br>새 0.5 형식 블록은 이전 편집기에서 열리지 않을 수 있습니다.</p></details>
         <div id="cadInspector" class="cad-floating cad-inspector" hidden aria-label="선택한 칸의 배치물"></div>
         <div id="cadValidation" class="cad-floating cad-validation" hidden aria-live="polite"></div>
         <button id="cadKeyboard" class="cad-btn cad-keyboard" type="button" aria-controls="cadCommandInput">⌨ 키보드</button>
@@ -131,7 +131,7 @@
             for(const [input,name,value] of [[width,"히트박스 가로",box.width],[height,"히트박스 세로",box.height]]){input.type="number";input.min="1";input.max="100";input.step="1";input.value=String(Math.round(value*100));input.setAttribute("aria-label",name);row.appendChild(input);}
             const apply=document.createElement("button");apply.type="button";apply.className="cad-btn";apply.textContent="히트박스 적용";
             apply.addEventListener("click",()=>{const w=Number(width.value),h=Number(height.value);if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||w>100||h<1||h>100){status("히트박스 크기는 1~100%로 입력하세요.",true);return;}
-                change(next=>{next.version=M.FORMAT_VERSION;next.wallHitboxes=(next.wallHitboxes||[]).filter(value=>value.x!==point.x||value.y!==point.y);next.wallHitboxes.push({x:point.x,y:point.y,left:(1-w/100)/2,top:1-h/100,width:w/100,height:h/100,...(box.fakeHeight!==undefined?{fakeHeight}: {})});});status("히트박스를 변경했습니다. 가로 중앙·아래쪽 기준입니다.");});row.appendChild(apply);root.appendChild(row);
+                change(next=>{next.version=M.FORMAT_VERSION;next.wallHitboxes=(next.wallHitboxes||[]).filter(value=>value.x!==point.x||value.y!==point.y);next.wallHitboxes.push({x:point.x,y:point.y,left:(1-w/100)/2,top:1-h/100,width:w/100,height:h/100,...(box.fakeHeight!==undefined?{fakeHeight}: {}),...(box.physicsHeight!==undefined?{physicsHeight:box.physicsHeight}:{})});});status("이동 히트박스를 변경했습니다. 가로 중앙·아래쪽 기준입니다.");});row.appendChild(apply);root.appendChild(row);
         }
         const items=block().objects.map((value,index)=>({value,index})).filter(({value})=>value.x===point.x&&value.y===point.y);
         if(!items.length){if(!UTUWall.isWall(tile)){const note=document.createElement("p");note.className="cad-inspector-note";note.textContent="배치물이 없습니다.";root.appendChild(note);}return;}
@@ -150,7 +150,7 @@
     function cellAt(event,clamp=false){const r=canvas.getBoundingClientRect(),v=state.view,b=block();let x=Math.floor((event.clientX-r.left-v.x)/v.scale),y=Math.floor((event.clientY-r.top-v.y)/v.scale);if(clamp){x=Math.max(0,Math.min(b.size.width-1,x));y=Math.max(0,Math.min(b.size.height-1,y));}return x>=0&&y>=0&&x<b.size.width&&y<b.size.height?{x,y}:null;}
     const commands={b:["wall","벽"],p:["pillar","기둥"],m:["mobSpawn","몹 스폰"],c:["chest","파밍 상자"],s:["stairs","계단"],d:["entrance","출입구"],n:["npcSpawn","NPC 스폰"],r:["revivalSpawn","부활 스폰"],t:["floor","타일"],del:["erase","지우기"]};
     const prefixFor={wall:"b",pillar:"p",mobSpawn:"m",chest:"c",stairs:"s",entrance:"d",npcSpawn:"n",revivalSpawn:"r",floor:"t",erase:"del"};
-    const suggestions={b:[["b h100 f0","전체 히트박스 · 가짜벽 없음"],["b h50 f50","절반 히트박스 · 절반 가짜벽"]],c:[["c n","노멀 상자 (임시 예시)"],["c undecided","상자 등급 미정"]],m:[["m goblin","고블린"],["m undecided","몹 종류 미정"]],s:[["s up","위"],["s right","오른쪽"],["s down","아래"],["s left","왼쪽"],["s undecided","방향 미정"]]};
+    const suggestions={b:[["b h100 f0","전체 히트박스 · 가짜벽 없음"],["b h50 f50 hh100","이동 절반 · 가짜벽 절반 · 투사체 전체"]],c:[["c n","노멀 상자 (임시 예시)"],["c undecided","상자 등급 미정"]],m:[["m goblin","고블린"],["m undecided","몹 종류 미정"]],s:[["s up","위"],["s right","오른쪽"],["s down","아래"],["s left","왼쪽"],["s undecided","방향 미정"]]};
     function commandText(){return el("cadCommandInput").value.trim().toLowerCase().replace(/^\//,"").trim();}
     function updateSuggestions(){
         const root=el("cadSuggestions"),raw=commandText(),part=raw.split(/\s+/)[0];root.replaceChildren();
@@ -177,9 +177,9 @@
         const wallOptions={};
         if(cmd==="b"){
             for(const part of parts.slice(1)){
-                const match=/^([hf])(\d+)$/.exec(part),name=match?.[1],value=Number(match?.[2]);
-                if(!match || Object.hasOwn(wallOptions,name) || value>100 || (name==="h"&&value<1)){
-                    status("벽 옵션은 h1~h100, f0~f100으로 각각 한 번씩 입력하세요. 예: b h100 f0",true);return;
+                const match=/^(hh|h|f)(\d+)$/.exec(part),name=match?.[1],value=Number(match?.[2]);
+                if(!match || Object.hasOwn(wallOptions,name) || value>100 || (name!=="f"&&value<1)){
+                    status("벽 옵션은 h1~h100, f0~f100, hh1~hh100으로 각각 한 번씩 입력하세요. 예: b h50 f50 hh100",true);return;
                 }
                 wallOptions[name]=value/100;
             }
@@ -200,10 +200,10 @@
             if(tool==="wall" || tool==="pillar" || tool==="entrance" || tool==="floor"){
                 if(next.tiles[p.y][p.x]!==tool&&next.wallHitboxes)next.wallHitboxes=next.wallHitboxes.filter(o=>o.x!==p.x||o.y!==p.y);
                 next.tiles[p.y][p.x]=tool;if(tool==="pillar")next.version=M.FORMAT_VERSION;
-                if(tool==="wall"&&(options.h!==undefined||options.f!==undefined)){
+                if(tool==="wall"&&(options.h!==undefined||options.f!==undefined||options.hh!==undefined)){
                     const {box,fakeHeight}=UTUWall.blockWallSettings(next,p.x,p.y),height=options.h??box.height;
                     next.wallHitboxes=(next.wallHitboxes||[]).filter(o=>o.x!==p.x||o.y!==p.y);
-                    next.wallHitboxes.push({x:p.x,y:p.y,left:options.h!==undefined?0:box.left,top:options.h!==undefined?1-height:box.top,width:options.h!==undefined?1:box.width,height,fakeHeight:options.f??fakeHeight});
+                    next.wallHitboxes.push({x:p.x,y:p.y,left:options.h!==undefined?0:box.left,top:options.h!==undefined?1-height:box.top,width:options.h!==undefined?1:box.width,height,fakeHeight:options.f??fakeHeight,...(options.hh!==undefined?{physicsHeight:options.hh}:box.physicsHeight!==undefined?{physicsHeight:box.physicsHeight}:{})});
                     next.version=M.FORMAT_VERSION;
                 }
             }

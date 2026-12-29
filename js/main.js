@@ -350,12 +350,16 @@
                             }
                         }
 
-                        p.x += p.vx;
-                        p.y += p.vy;
-                        p.traveled += Math.hypot(p.vx, p.vy);
+                        const wallProjectile=currentMap==="dungeon"||(typeof isMapTestPlay==="function"&&isMapTestPlay());
+                        const projectileSpeed=Math.hypot(p.vx,p.vy),tipX=projectileSpeed?p.vx/projectileSpeed*17:0,tipY=projectileSpeed?p.vy/projectileSpeed*17:0;
+                        const wallGeometry=wallProjectile?getActiveWallGeometry():null;
+                        const initialHit=wallProjectile?UTUWall.traceProjectile(wallGeometry,p.x,p.y,p.x+tipX,p.y+tipY):null;
+                        const wallHit=initialHit||(wallProjectile?UTUWall.traceProjectile(wallGeometry,p.x+tipX,p.y+tipY,p.x+tipX+p.vx,p.y+tipY+p.vy):null);
+                        if(initialHit){if(initialHit.t>0){p.x=initialHit.x-tipX;p.y=initialHit.y-tipY;}}
+                        else {p.x += p.vx*(wallHit?.t??1);p.y += p.vy*(wallHit?.t??1);p.traveled += projectileSpeed*(wallHit?.t??1);}
 
                         // 벽/장애물 충돌 검사
-                        if (typeof checkObstacleCollision === "function" && checkObstacleCollision(p.x - 5, p.y - 5, ...((isPracticeRoom() || (typeof isMapTestPlay === "function" && isMapTestPlay())) ? [10,10] : []))) {
+                        if (wallHit || (!wallProjectile && typeof checkObstacleCollision === "function" && checkObstacleCollision(p.x - 5, p.y - 5, ...(isPracticeRoom() ? [10,10] : [])))) {
                             if (typeof addVisualEffect === "function") addVisualEffect(p.x, p.y, 10, "gray");
                             // 빗나간 화살은 땅에 박혀 F키/마우스로 회수 가능 (복제 화살 제외)
                             if (p.isPickable && !isPracticeRoom() && typeof fieldItems !== "undefined") {
@@ -1042,6 +1046,7 @@
                 }
                 ctx.restore();drawMapTestActors(ctx,wallFrame);drawMapTestFrontGoblins(ctx,wallFrame,visionCenterX,visionCenterY);
             }
+            if(testViewer)drawMapTestProbes(ctx);
 
             // ★ [던전 60도 부채꼴 시야각 제한 및 암흑 마스킹 효과 (투명도 부여: 0.75)]
             if (isVisionEnabled() && gameState === "playing") {

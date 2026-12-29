@@ -41,6 +41,11 @@ export async function checkCadEditor({send,evaluate,until,navigate,url,downloadD
     await command('/b h50 f100');await cell(13,12);assert.equal(await evaluate(`UTUWall.buildBlock(UTUMapEditor.getCurrentBlock()).find(w=>w.id==='13,12').visual.h`),128,'f100은 벽 위로 한 칸');
     await command('/b f0');await cell(13,12);assert.equal((await current()).wallHitboxes.find(o=>o.x===13&&o.y===12).height,.5,'f만 변경하면 기존 h 유지');
     await command('/b h100');await cell(13,12);assert.equal((await current()).wallHitboxes.find(o=>o.x===13&&o.y===12).fakeHeight,0,'h만 변경하면 기존 f 유지');
+    await command('/b h50 f50 hh75');await cell(11,12);assert.equal((await current()).wallHitboxes.find(o=>o.x===11&&o.y===12).physicsHeight,.75,'hh 명령 저장');
+    assert.equal(await evaluate(`UTUWall.buildBlock(UTUMapEditor.getCurrentBlock()).find(w=>w.id==='11,12').physics.h`),72,'hh는 그림 전체의 비율');
+    await command('/b f100');await cell(11,12);assert.equal((await current()).wallHitboxes.find(o=>o.x===11&&o.y===12).physicsHeight,.75,'f 변경 시 hh 보존');
+    await press('Escape','Escape');await cell(11,12);await click('#cadInspector button');assert.equal((await current()).wallHitboxes.find(o=>o.x===11&&o.y===12).physicsHeight,.75,'1번 편집 시 2번 비율 보존');
+    await command('/b hh0');assert.match(await evaluate(`document.getElementById('cadStatus').textContent`),/hh1~hh100/,'잘못된 hh 거부');await press('Escape','Escape');
     await press('Escape','Escape');await cell(15,12);await click('#cadInspector button');assert.equal((await current()).wallHitboxes.find(o=>o.x===15&&o.y===12).fakeHeight,.5,'히트박스 편집 시 가짜벽 비율 유지');
     await command('/b h0 f0');assert.match(await evaluate(`document.getElementById('cadStatus').textContent`),/h1~h100/,'잘못된 히트박스 비율 거부');await press('Escape','Escape');
     await command('/b h50 f101');assert.match(await evaluate(`document.getElementById('cadStatus').textContent`),/f0~f100/,'잘못된 가짜벽 비율 거부');await press('Escape','Escape');
@@ -90,7 +95,7 @@ export async function checkCadEditor({send,evaluate,until,navigate,url,downloadD
     await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});await click('#cadSave');
     await evaluate(`document.getElementById('cadWorld').value='2';document.getElementById('cadBlockName').value='demo-001b';document.getElementById('cadMemo').value='입구 시험 메모'`);await click('#cadSaveConfirm');
     const downloaded=path.join(downloadDir,'2w-demo-001b.json');for(let i=0;i<100&&!fs.existsSync(downloaded);i++)await new Promise(resolve=>setTimeout(resolve,50));assert.ok(fs.existsSync(downloaded));
-    const saved=JSON.parse(fs.readFileSync(downloaded,'utf8'));assert.deepEqual(saved,await current());assert.equal(saved.memo,'입구 시험 메모');assert.equal(saved.tiles[12][12],'pillar');assert.equal(saved.wallHitboxes.find(o=>o.x===12&&o.y===12).height,0.4);assert.equal(saved.wallHitboxes.find(o=>o.x===15&&o.y===12).fakeHeight,.5);
+    const saved=JSON.parse(fs.readFileSync(downloaded,'utf8'));assert.deepEqual(saved,await current());assert.equal(saved.memo,'입구 시험 메모');assert.equal(saved.tiles[12][12],'pillar');assert.equal(saved.wallHitboxes.find(o=>o.x===12&&o.y===12).height,0.4);assert.equal(saved.wallHitboxes.find(o=>o.x===15&&o.y===12).fakeHeight,.5);assert.equal(saved.wallHitboxes.find(o=>o.x===11&&o.y===12).physicsHeight,.75,'hh JSON 저장');
     await click('#cadNew');assert.equal((await current()).tiles.flat().filter(t=>t==='entrance').length,8,'새 블록 기본형');
     await click('.cad-blocks summary');await click('#cadBlockList button:first-child');assert.deepEqual(await current(),saved,'새 블록 생성 전 작업 보존');
     await navigate(url);await until(`typeof introMusic !== 'undefined'`);await enter();assert.deepEqual(await current(),saved,'새로고침 후 자동 저장 복원');

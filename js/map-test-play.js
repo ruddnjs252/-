@@ -1,7 +1,7 @@
 // 맵제작툴의 블록 복사본을 게임 루프에서 독립적으로 시험합니다.
 const MAP_TEST_TILE_SIZE = 64;
 const mapTestState = { active: false, block: null, width: 0, height: 0, spawn: null, goblins: [], snapshot: null,
-    characterScale: 1, revealScale: 1, dotScale: 1, dotRows: 3, baseWidth: 30, baseHeight: 30, vision: false, monsterAI: true, showHitboxes: false, walls: [], visionWalls: [], visionCells: new Map(), visionCache: null };
+    characterScale: 1, revealScale: 1, dotScale: 1, dotRows: 3, probeMode: "off", probes: [], baseWidth: 30, baseHeight: 30, vision: false, monsterAI: true, showHitboxes: false, walls: [], visionWalls: [], visionCells: new Map(), visionCache: null };
 function isMapTestPlay() { return mapTestState.active && currentMap === "mapTest"; }
 function getMapTestCharacterScale() { return isMapTestPlay() ? mapTestState.characterScale : 1; }
 function getActiveWorldBounds() {
@@ -89,8 +89,10 @@ mapTestToolbar.innerHTML=`<div class="map-test-heading"><span id="mapTestMessage
     <label for="mapTestFade">벽 소멸 속도 <output id="mapTestFadeValue">1.0배</output><input id="mapTestFade" type="range" min="0.2" max="3" step="0.1" value="1"></label>
     <label for="mapTestReveal">소멸범위 <output id="mapTestRevealValue">1.0배</output><input id="mapTestReveal" type="range" min="0.5" max="2" step="0.1" value="1"></label>
     <label for="mapTestDots">땡땡이 굵기 <output id="mapTestDotsValue">1.0배</output><input id="mapTestDots" type="range" min="0.5" max="2" step="0.1" value="1"></label>
-    <label for="mapTestDotRows">땡땡이 줄 수 <output id="mapTestDotRowsValue">3줄</output><input id="mapTestDotRows" type="range" min="1" max="6" step="1" value="3"></label></div>
-    <div id="mapTestRatio" class="map-test-ratio"></div><div id="mapTestHitboxLegend" class="map-test-ratio" hidden>빨강: 벽·기둥 · 주황: 플레이어 피해 · 초록: 발 · 파랑: 소멸 기준 · 노랑: 고블린</div></div>`;
+    <label for="mapTestDotRows">땡땡이 줄 수 <output id="mapTestDotRowsValue">3줄</output><input id="mapTestDotRows" type="range" min="1" max="6" step="1" value="3"></label>
+    <label for="mapTestProbeMode">투척 시험<select id="mapTestProbeMode"><option value="off">끄기</option><option value="stick">박힘 시험</option><option value="bounce">튕김 시험</option></select></label><button id="mapTestClearProbes" type="button">시험 투척 지우기</button></div>
+    <div id="mapTestProbeHelp" class="map-test-ratio" hidden>시험 모드에서 화면을 클릭하거나 오른쪽을 터치해 해당 방향으로 던집니다. 왼쪽 터치는 이동입니다.</div>
+    <div id="mapTestRatio" class="map-test-ratio"></div><div id="mapTestHitboxLegend" class="map-test-ratio" hidden>빨강: 1번 이동 · 하늘색 점선: 2번 투사체 · 주황: 플레이어 피해 · 초록: 발 · 파랑: 소멸 기준 · 노랑: 고블린</div></div>`;
 document.body.appendChild(mapTestToolbar);
 function setMapTestMessage(message) { document.getElementById("mapTestMessage").textContent=message; }
 function renderMapTestControls() {
@@ -130,6 +132,13 @@ document.getElementById("mapTestDotRows").addEventListener("input",event=>{
     mapTestState.dotRows=value;document.getElementById("mapTestDotRowsValue").textContent=`${value}줄`;
 });
 document.getElementById("mapTestDotRows").addEventListener("keydown",event=>{if(event.key.startsWith("Arrow"))event.stopPropagation();});
+document.getElementById("mapTestProbeMode").addEventListener("change",event=>{
+    if(!isMapTestPlay())return;mapTestState.probeMode=event.currentTarget.value;
+    if(mapTestState.probeMode!=="off"&&typeof cancelBowCharging==="function")cancelBowCharging();
+    document.getElementById("mapTestProbeHelp").hidden=mapTestState.probeMode==="off";event.currentTarget.blur();
+});
+document.getElementById("mapTestProbeMode").addEventListener("keydown",event=>event.stopPropagation());
+document.getElementById("mapTestClearProbes").addEventListener("click",()=>{mapTestState.probes=[];setMapTestMessage("시험 투척을 지웠습니다.");});
 function setMapTestSettingsOpen(open){
     document.getElementById("mapTestSettings").hidden=!open;mapTestToolbar.classList.toggle("is-collapsed",!open);
     const toggle=document.getElementById("mapTestSettingsToggle");toggle.setAttribute("aria-expanded",String(open));toggle.textContent=open?"설정 접기":"설정 펼치기";
@@ -160,7 +169,7 @@ function startMapTestPlay(source) {
     mapTestState.snapshot=original;mapTestState.block=data.block;mapTestState.width=data.width;mapTestState.height=data.height;mapTestState.spawn=data.spawn;mapTestState.goblins=data.goblins;
     mapTestState.walls=data.walls;mapTestState.visionWalls=data.visionWalls;mapTestState.visionCells=data.visionCells;mapTestState.visionCache=null;mapTestState.characterScale=1;mapTestState.revealScale=1;mapTestState.dotScale=1;mapTestState.dotRows=3;mapTestState.baseWidth=sandbox.player.width;mapTestState.baseHeight=sandbox.player.height;mapTestState.vision=false;mapTestState.monsterAI=true;mapTestState.showHitboxes=false;
     UTUWall.reset();document.getElementById("mapTestFade").value="1";document.getElementById("mapTestFadeValue").textContent="1.0배";
-    for(const id of ["mapTestReveal","mapTestDots"]){document.getElementById(id).value="1";document.getElementById(`${id}Value`).textContent="1.0배";}document.getElementById("mapTestDotRows").value="3";document.getElementById("mapTestDotRowsValue").textContent="3줄";setMapTestSettingsOpen(true);
+    for(const id of ["mapTestReveal","mapTestDots"]){document.getElementById(id).value="1";document.getElementById(`${id}Value`).textContent="1.0배";}document.getElementById("mapTestDotRows").value="3";document.getElementById("mapTestDotRowsValue").textContent="3줄";mapTestState.probeMode="off";mapTestState.probes=[];document.getElementById("mapTestProbeMode").value="off";document.getElementById("mapTestProbeHelp").hidden=true;setMapTestSettingsOpen(true);
     player=sandbox.player;myInventoryItems=sandbox.myInventoryItems;window.myInventoryItems=myInventoryItems;personalStorage=sandbox.personalStorage;
     containerMaps=sandbox.containerMaps;gridMap=sandbox.gridMap;storageMap=sandbox.storageMap;quest=sandbox.quest;dolpha=sandbox.dolpha;
     inventory=sandbox.inventory;equipment=sandbox.equipment;totalFreePoints=sandbox.totalFreePoints;tempSelectedJobs=sandbox.tempSelectedJobs;camera=sandbox.camera;
@@ -188,7 +197,7 @@ function exitMapTestPlay() {
     fieldItems=saved.fieldItems;targetedFieldItem=saved.targetedFieldItem;projectiles=saved.projectiles;floatingTexts=saved.floatingTexts;visualEffects=saved.visualEffects;
     camera=saved.camera;cameraZoom=saved.zoom;window.cameraZoom=cameraZoom;currentMap=saved.currentMap;
     inventory=saved.inventory;equipment=saved.equipment;totalFreePoints=saved.totalFreePoints;tempSelectedJobs=saved.tempSelectedJobs;
-    clearMapTestActors();mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;mapTestState.revealScale=1;mapTestState.dotScale=1;mapTestState.dotRows=3;mapTestState.testWallEntries=null;UTUWall.reset();
+    clearMapTestActors();mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;mapTestState.revealScale=1;mapTestState.dotScale=1;mapTestState.dotRows=3;mapTestState.probeMode="off";mapTestState.probes=[];mapTestState.testWallEntries=null;UTUWall.reset();
     keys={};isMenuOpen=false;sysMenuOverlay.style.display="none";document.getElementById("deathUI").style.display="none";
     document.getElementById("vpad-container").style.display=saved.vpadDisplay;mapTestToolbar.hidden=true;gameState="mapEditor";
     mapToolScreen.inert=false;mapToolScreen.setAttribute("aria-hidden","false");mapToolScreen.classList.remove("hidden-screen");
@@ -200,11 +209,43 @@ function exitMapTestPlay() {
 document.getElementById("mapTestReturn").addEventListener("click",exitMapTestPlay);
 function updateMapTestPlay() {
     if(!isMapTestPlay() || gameState!=="playing")return;
+    updateMapTestProbes();
     renderMapTestActorControls();
     if(player.currentHp+(player.bonusHp||0)<=0){
         resetPlayerJump();player.x=mapTestState.spawn.x;player.y=mapTestState.spawn.y;player.currentHp=player.maxHp;player.bonusHp=0;player.currentStamina=player.maxStamina;
         if(typeof getPlayerHeartLayout==="function")getPlayerHeartLayout();setMapTestMessage("테스트 중 체력이 소진되어 시작 위치에서 다시 시작했습니다.");
     }
+}
+// 시험용 투척은 게임 아이템·인챈트가 아니며 테스트 종료 시 폐기합니다.
+function fireMapTestProbe(targetX,targetY){
+    if(!isMapTestPlay()||mapTestState.probeMode==="off")return false;
+    const actor=mapTestSubject(mapTestState.testControl).actor,x=actor.x,y=actor.y,dx=targetX-x,dy=targetY-y,len=Math.hypot(dx,dy);
+    if(len<1)return true;
+    if(UTUWall.traceProjectile(mapTestState.walls,x,y,x,y)){setMapTestMessage("2번 히트박스 밖에서 시험 투척을 시작하세요.");return true;}
+    mapTestState.probes.push({x,y,vx:dx/len*12,vy:dy/len*12,mode:mapTestState.probeMode,life:240,bounces:0,stuck:false});
+    if(mapTestState.probes.length>30)mapTestState.probes.shift();return true;
+}
+function updateMapTestProbes(){
+    for(const p of mapTestState.probes){
+        if(--p.life<=0||p.stuck)continue;
+        const speed=Math.hypot(p.vx,p.vy),ux=p.vx/speed,uy=p.vy/speed,tip=13;
+        const initial=UTUWall.traceProjectile(mapTestState.walls,p.x,p.y,p.x+ux*tip,p.y+uy*tip);
+        const hit=initial||UTUWall.traceProjectile(mapTestState.walls,p.x+ux*tip,p.y+uy*tip,p.x+ux*tip+p.vx,p.y+uy*tip+p.vy);
+        if(hit){
+            if(initial){if(initial.t>0){p.x=hit.x-ux*tip;p.y=hit.y-uy*tip;}}else{p.x+=p.vx*hit.t;p.y+=p.vy*hit.t;}
+            p.contact={x:hit.x,y:hit.y,nx:hit.nx,ny:hit.ny,wallId:hit.wall.id};
+            if(p.mode==="stick"){p.stuck=true;p.life=240;}
+            else {const dot=p.vx*hit.nx+p.vy*hit.ny;p.vx-=2*dot*hit.nx;p.vy-=2*dot*hit.ny;p.x+=hit.nx*.1;p.y+=hit.ny*.1;p.bounces++;if(p.bounces>=6)p.life=0;}
+        }else{p.x+=p.vx;p.y+=p.vy;}
+        if(p.x<0||p.y<0||p.x>mapTestState.width||p.y>mapTestState.height)p.life=0;
+    }
+    mapTestState.probes=mapTestState.probes.filter(p=>p.life>0);
+}
+function drawMapTestProbes(context){
+    if(!isMapTestPlay())return;context.save();context.lineWidth=4;context.lineCap="round";
+    for(const p of mapTestState.probes){const a=Math.atan2(p.vy,p.vx);context.strokeStyle=p.mode==="stick"?"#ffde72":"#74eeff";context.beginPath();context.moveTo(p.x-Math.cos(a)*10,p.y-Math.sin(a)*10);context.lineTo(p.x+Math.cos(a)*13,p.y+Math.sin(a)*13);context.stroke();
+        if(p.contact){context.fillStyle="#fff";context.beginPath();context.arc(p.contact.x,p.contact.y,3,0,Math.PI*2);context.fill();}}
+    context.restore();
 }
 function damageMapTestGoblin(damage,gob,hitOptions) {
     if(!isMapTestPlay()||!mapTestState.goblins.includes(gob)||!gob.active)return;
@@ -216,6 +257,7 @@ function drawMapTestHitboxes(context,zoom,viewW,viewH) {
     if(!isMapTestPlay()||!mapTestState.showHitboxes)return;
     const width=2/zoom,bounds={x:camera.x-width,y:camera.y-width,w:viewW+2*width,h:viewH+2*width};
     UTUWall.drawHitboxes(context,mapTestState.walls,bounds,width);
+    UTUWall.drawPhysicsHitboxes(context,mapTestState.walls,bounds,width);
     context.save();context.lineWidth=width;context.strokeStyle="#ffad4d";context.fillStyle="rgba(255,160,60,0.12)";
     const damage=getPlayerDamageHitbox(),foot=getPlayerFootHitbox(),torso=getPlayerTorsoPoint();
     context.save();clipMapTestHiddenSubject(context,mapTestSubject("self"));

@@ -114,7 +114,7 @@
         function handleCanvasInteraction(clientX, clientY, isRightClick = false) {
             if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return false; 
             if (gameState !== "playing" || player.jump) return false;
-            if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer())return false;
+            if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer()&&mapTestState.probeMode==="off")return false;
 
             const rect = canvas.getBoundingClientRect();
             const canvasX = (clientX - rect.left) * (canvas.width / rect.width);
@@ -126,6 +126,7 @@
             const curZoom = (typeof cameraZoom !== "undefined") ? cameraZoom : 1.0;
             let wMouseX = (canvasX / curZoom) + camera.x;
             let wMouseY = (canvasY / curZoom) + camera.y;
+            if(!isRightClick&&typeof isMapTestPlay==="function"&&isMapTestPlay()&&mapTestState.probeMode!=="off")return fireMapTestProbe(wMouseX,wMouseY);
             const pCenterX = player.x + player.width / 2;
             const pCenterY = player.y + player.height / 2;
 
@@ -282,9 +283,12 @@
             if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return;
             if (gameState !== "playing") return;
             if (isPracticeRoom()) e.preventDefault();
+            const testThrow=typeof isMapTestPlay==="function"&&isMapTestPlay()&&mapTestState.probeMode!=="off";
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const t = e.changedTouches[i];
                 if (isPracticeRoom() && t.clientX < window.innerWidth / 2) continue;
+                if(testThrow&&t.clientX<window.innerWidth/2)continue;
+                if(testThrow){e.preventDefault();e.stopPropagation();}
                 handleCanvasInteraction(t.clientX, t.clientY, false);
             }
         }, { passive: false });
