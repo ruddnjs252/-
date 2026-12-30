@@ -6,6 +6,8 @@ function mapTestClimbEnabled(){return typeof isMapTestPlay==='function'&&isMapTe
 function mapTestClimbLocked(){return mapTestClimbEnabled()&&(!!mapTestClimb.climb||!!mapTestClimb.fall||!!mapTestClimb.knockback||mapTestClimb.stun>0);}
 function mapTestClimbKnockbackPose(){const k=mapTestClimb.knockback||mapTestClimb.fall;return mapTestClimbEnabled()&&k?Math.sin(Math.PI*Math.min(1,k.elapsed/k.duration))*20:0;}
 function mapTestClimbHidden(viewer){return !!(mapTestClimb.climb||mapTestClimb.fall)&&viewer&&!mapTestMayReveal(viewer,mapTestSubject('self'));}
+// h를 먼저 만난 벽타기는 착지할 때까지 자기 소멸을 만들지 않습니다.
+function mapTestClimbSuppressReveal(){const state=mapTestClimb.climb||mapTestClimb.fall?.c||mapTestClimb.knockback;return !!(mapTestClimbEnabled()&&state?.firstHitbox==='h');}
 function mapTestClimbDown(){
     if(!mapTestClimbEnabled())return false;
     if(!mapTestControlsPlayer()||mapTestClimbLocked()||gameState!=='playing'||isMenuOpen)return true;
@@ -49,7 +51,11 @@ function startMapTestClimb(contact){
     const threshold=hhFar-torsoOffset+sign*(torso.radius+.1),safeH=hFar-footOffset+sign*(foot.radius+2);
     const end=sign*Math.max(sign*(threshold+sign*18),sign*safeH);
     const start={x:player.x,y:player.y},target={...start,[axis]:end};
-    mapTestClimb.climb={wallId:wall.id,allowedWalls:contact.allowedWalls,axis,sign,start,target,hhFar,phase:'climb',progress:0,waiting:false};
+    // 발 점의 접촉 허용 오차 때문에 시작점이 h에 살짝 겹쳐도 이전 접촉 순서를 놓치지 않습니다.
+    const back=foot.radius+5,fromX=foot.cx-(axis==='x'?sign*back:0),fromY=foot.cy-(axis==='y'?sign*back:0);
+    const distance=Math.abs(end-player[axis])+foot.radius+back+1;
+    const firstHitbox=UTUWall.firstProjectileHitbox([wall],fromX,fromY,fromX+(axis==='x'?sign*distance:0),fromY+(axis==='y'?sign*distance:0));
+    mapTestClimb.climb={wallId:wall.id,allowedWalls:contact.allowedWalls,axis,sign,start,target,hhFar,firstHitbox,phase:'climb',progress:0,waiting:false};
     resetPlayerJump();player.lastLanding=null;player.walkTimer=0;player.sprintTimer=0;attackTimer=0;if(typeof cancelBowCharging==='function')cancelBowCharging();
     setMapTestMessage('벽타기 시험 · 오르는 중');
 }
@@ -91,7 +97,7 @@ function mapTestClimbOnWallDestroyed(id){
     const landingSide=c.phase==='landing',base=landingSide?c.target:c.start,point={...base,[c.axis]:base[c.axis]+c.sign*(landingSide?64:-64)};
     const side=p=>landingSide?c.sign*(p[c.axis]-c.target[c.axis])>=0:c.sign*(p[c.axis]-c.start[c.axis])<=0;
     const result=mapTestClimbSafeNear(point,base,true,side);
-    if(result)mapTestClimb.knockback={from:{x:player.x,y:player.y},to:result,elapsed:0,duration:300};
+    if(result)mapTestClimb.knockback={from:{x:player.x,y:player.y},to:result,elapsed:0,duration:300,firstHitbox:c.firstHitbox};
     mapTestClimb.climb=null;mapTestClimb.bomb=null;mapTestClimb.consumed=true;mapTestClimb.mustRelease=mapTestClimb.down;mapTestClimb.stun=800;if(typeof addFloatingText==='function')addFloatingText(player.x,player.y-30,'스턴','#ffdc70');setMapTestMessage('벽타기 시험 · 폭발로 날아가 스턴');
 }
 function updateMapTestClimb(delta){

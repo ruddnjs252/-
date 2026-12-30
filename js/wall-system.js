@@ -219,10 +219,10 @@ const UTUWall = (() => {
     function prepareFrame(walls,x,y,scale,now,bodyY=y,bodyWidth=32,bodyHeight=46,torso={x,y,radius:0},options={}) {
         const bounded=value=>Number.isFinite(value)?Math.max(.5,Math.min(2,value)):1;
         const revealScale=bounded(options.revealScale),dotScale=bounded(options.dotScale),dotRows=Number.isInteger(options.dotRows)?Math.max(1,Math.min(6,options.dotRows)):3;
-        const radius=config.revealRadius*scale*revealScale,info=revealInfo(walls,torso.x,torso.y,radius,bodyY,torso.radius);
+        const radius=config.revealRadius*scale*revealScale,info=options.suppressReveal?null:revealInfo(walls,torso.x,torso.y,radius,bodyY,torso.radius);
         const key=options.actorKey||"player",animation=hhEffects.animations.get(key)||{reveal:0,lastTime:0,lastInfo:null};hhEffects.animations.set(key,animation);
         const dt=animation.lastTime?Math.max(0,Math.min((now-animation.lastTime)/1000,0.1)):0;animation.lastTime=now;
-        animation.reveal=Math.max(0,Math.min(1,animation.reveal+(info?1:-1)*dt*hhEffects.speed/config.fadeSeconds));
+        animation.reveal=options.suppressReveal?0:Math.max(0,Math.min(1,animation.reveal+(info?1:-1)*dt*hhEffects.speed/config.fadeSeconds));
         if(info)animation.lastInfo=info;
         if(animation.reveal<=0&&!info)animation.lastInfo=null;
         const reveal=animation.reveal,lastInfo=animation.lastInfo;

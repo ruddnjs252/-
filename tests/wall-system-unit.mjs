@@ -112,6 +112,12 @@ const otherFirst=W.prepareFrame([walls[0]],32,4,1,800,4,28,46,{x:32,y:4,radius:2
 const otherNext=W.prepareFrame([walls[0]],32,4,1,900,4,28,46,{x:32,y:4,radius:2},{actorKey:'b'});
 const firstStill=W.prepareFrame([walls[0]],32,4,1,900,4,28,46,{x:32,y:4,radius:2},{actorKey:'a'});
 assert.equal(frame.reveal,1);assert.equal(otherFirst.reveal,0);assert.ok(otherNext.reveal>0&&otherNext.reveal<1);assert.equal(firstStill.reveal,1,'인물별 소멸 진행은 서로 영향을 주지 않음');W.reset();
+for(let i=1;i<=8;i++){W.prepareFrame([walls[0]],32,4,1,i*100,4,28,46,{x:32,y:4,radius:2},{actorKey:'self'});W.prepareFrame([walls[0]],32,4,1,i*100,4,28,46,{x:32,y:4,radius:2},{actorKey:'ally'});}
+const suppressed=W.prepareFrame([walls[0]],32,4,1,900,4,28,46,{x:32,y:4,radius:2},{actorKey:'self',suppressReveal:true});
+const allyUnaffected=W.prepareFrame([walls[0]],32,4,1,900,4,28,46,{x:32,y:4,radius:2},{actorKey:'ally'});
+assert.equal(suppressed.cut,null,'소멸 억제 시 기존 원도 즉시 사라짐');assert.equal(suppressed.reveal,0);assert.equal(allyUnaffected.reveal,1,'다른 인물의 소멸은 유지');
+for(let i=10;i<=17;i++)frame=W.prepareFrame([walls[0]],32,4,1,i*100,4,28,46,{x:32,y:4,radius:2},{actorKey:'self'});
+assert.equal(frame.reveal,1,'억제 해제 후 기존 소멸 규칙으로 다시 켜짐');W.reset();
 const custom={...block,wallHitboxes:[{x:2,y:0,left:.25,top:.25,width:.5,height:.75}]};
 assert.equal(M.validate(custom).errors.length,0);
 assert.deepEqual(plain(W.buildBlock(custom)[2].hit),{x:144,y:16,w:32,h:48});
