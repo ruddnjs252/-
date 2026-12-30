@@ -85,6 +85,15 @@ function clipMapTestFrontSubject(context,subject,frame){
     context.beginPath();for(const w of front){const v=w.visual;context.rect(v.x,v.y,v.w,v.h);}context.clip();
     UTUWall.clipActorBehindWalls(context,frame.foreground,g.y,b);return true;
 }
+// 벽타기 중에는 대상 벽에 가려진 부분만 앞에 다시 그립니다. 다른 벽은 그대로 가립니다.
+function clipMapTestClimbFront(context,subject,frame){
+    const c=mapTestClimb.climb||mapTestClimb.fall?.c||mapTestClimb.landingOverlay;if(!c||subject.id!=='self'||!mapTestMayReveal(mapTestViewer(),subject))return false;
+    const own=frame.foreground.filter(w=>c.allowedWalls.includes(w.id));if(!own.length)return false;
+    context.beginPath();for(const w of own){const v=w.visual;context.rect(v.x,v.y,v.w,v.h);}context.clip();
+    const b=mapTestSubjectGeometry(subject).body;
+    for(const wall of frame.foreground){if(c.allowedWalls.includes(wall.id))continue;const v=wall.visual;context.beginPath();context.rect(b.x-100,b.y-100,b.w+200,b.h+200);context.rect(v.x,v.y,v.w,v.h);context.clip('evenodd');}
+    return true;
+}
 function drawMapTestActors(context,frontFrame=null){
     for(const id of ["ally","enemy"]){const subject=mapTestSubject(id);if(!subject||!mapTestSubjectInVision(subject))continue;const a=subject.actor;
         context.save();if(frontFrame&&!clipMapTestFrontSubject(context,subject,frontFrame)){context.restore();continue;}clipMapTestHiddenSubject(context,subject);

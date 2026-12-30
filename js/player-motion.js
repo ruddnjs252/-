@@ -151,6 +151,7 @@ function getPlayerPose() {
     if(typeof mapTestClimbKnockbackPose==='function'&&typeof mapTestClimb!=='undefined'&&(mapTestClimb.knockback||mapTestClimb.fall)){
         return {facing:player.facing,height:mapTestClimbKnockbackPose(),rotation:0,scaleY:1,airborne:true};
     }
+    const climbing=typeof mapTestClimbPose==='function'?mapTestClimbPose():null;if(climbing)return climbing;
     if (!player.jump) {
         const bounce = player.walkTimer > 0 ? Math.abs(Math.sin(player.walkTimer)) * 5 : 0;
         return { facing: player.facing, height: bounce, rotation: 0, scaleY: 1, airborne: false };

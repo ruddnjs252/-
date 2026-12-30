@@ -465,6 +465,7 @@
             const wallOptions = typeof isMapTestPlay === "function" && isMapTestPlay() ? {revealScale:mapTestState.revealScale,dotScale:mapTestState.dotScale,dotRows:mapTestState.dotRows,suppressReveal:mapTestClimbSuppressReveal()} : undefined;
             const wallNow=performance.now();
             const playerWallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,wallNow,wallBodyY,wallDamage.w/wallScale,wallDamage.h/wallScale,wallTorso,wallOptions) : null;
+            if(testViewer)updateMapTestClimbLandingOverlay(playerWallFrame);
             const wallFrame=testViewer&&playerWallFrame?prepareMapTestWallFrame(wallNow,playerWallFrame):playerWallFrame;
 
             // === [월드 렌더링 시작 (카메라 줌인 스케일 적용)] ===
@@ -1059,7 +1060,7 @@
             if(hhView)UTUWall.drawHHLayer(ctx,hhView.foreground);
             if(testViewer&&wallFrame){
                 const subject=mapTestSubject("self");ctx.save();
-                if(!hideLocalPlayer&&clipMapTestFrontSubject(ctx,subject,wallFrame)){
+                if(!hideLocalPlayer&&(clipMapTestClimbFront(ctx,subject,wallFrame)||clipMapTestFrontSubject(ctx,subject,wallFrame))){
                     if(clipLocalPlayer)clipTestPlayer();
                     if(weaponBehindPlayer&&gameState==="playing")withPlayerBodyTransform(ctx,pCenterX,pCenterY,playerPose,renderEquippedWeapon);
                     if(typeof playerSprites!=="undefined"&&playerSprites.loaded)withPlayerBodyTransform(ctx,pCenterX,pCenterY,playerPose,()=>drawPlayerSprite(ctx,pCenterX,pCenterY,playerPose));

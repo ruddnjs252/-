@@ -59,7 +59,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     const wallsBeforeWeapons=await evaluate('mapTestState.walls.length');
     await checkMapTestPhysics({evaluate,send,frames,capture});
     assert.equal(await evaluate('mapTestState.walls.length'),wallsBeforeWeapons,'화살과 시험 투척은 벽을 파괴하지 않음');
-    await checkMapTestClimb({evaluate,send,press,frames});
+    await checkMapTestClimb({evaluate,send,press,frames,capture});
     assert.deepEqual(await evaluate(`({radius:mapTestState.revealScale,dots:mapTestState.dotScale,range:document.getElementById('mapTestReveal').value,thickness:document.getElementById('mapTestDots').value})`),{radius:1,dots:1,range:'1',thickness:'1'},'소멸범위와 땡땡이 기본값');
     const setEffect=(id,value)=>evaluate(`(()=>{const input=document.getElementById(${JSON.stringify(id)});input.value=${JSON.stringify(String(value))};input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     assert.deepEqual(await evaluate(`({rows:mapTestState.dotRows,label:document.getElementById('mapTestDotRowsValue').textContent})`),{rows:3,label:'3줄'},'땡땡이 기본 줄 수');
