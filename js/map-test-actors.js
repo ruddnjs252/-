@@ -34,7 +34,7 @@ function mapTestSubjectGeometry(subject){
     if(id.startsWith("gob:"))return {x,y,body:{x:x-actor.size/2,y:y-actor.size/2,w:actor.size,h:actor.size},bodyY:y,torso:{x,y:y-5,radius:2}};
     const sprite=typeof playerSprites!=="undefined"&&playerSprites.loaded?getPlayerSprite(actor.facing):null;
     const width=sprite?.bounds?.height?Math.round(PLAYER_RENDER_HEIGHT*sprite.bounds.width/sprite.bounds.height):PLAYER_HITBOX_CONFIG.fallbackWidth;
-    return {x,y,body:{x:x-width/2,y:y+PLAYER_FOOT_OFFSET-PLAYER_RENDER_HEIGHT,w:width,h:PLAYER_RENDER_HEIGHT},bodyY:y+PLAYER_FOOT_OFFSET-PLAYER_RENDER_HEIGHT/2,torso:getPlayerTorsoPoint(x,y,1)};
+    return {x,y,body:{x:x-width/2,y:y+PLAYER_FOOT_OFFSET-PLAYER_RENDER_HEIGHT,w:width,h:PLAYER_RENDER_HEIGHT},bodyY:y+PLAYER_FOOT_OFFSET-PLAYER_RENDER_HEIGHT/2,torso:getPlayerTorsoPoint(x,y,1,false)};
 }
 function mapTestSubjectInVision(subject){
     const viewer=mapTestViewer();if(!mapTestState.vision||viewer.team===subject.team||viewer.id===subject.id)return true;

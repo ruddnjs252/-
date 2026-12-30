@@ -13,8 +13,9 @@ function getPlayerFootHitbox(x=player.x,y=player.y,scale=getPlayerHitboxScale())
     const radius=PLAYER_HITBOX_CONFIG.footRadius*scale,cx=x,cy=y+PLAYER_FOOT_OFFSET*scale;
     return {x:cx-radius,y:cy-radius,w:radius*2,h:radius*2,cx,cy,radius};
 }
-function getPlayerTorsoPoint(x=player.x,y=player.y,scale=getPlayerHitboxScale()) {
-    return {x,y:y+PLAYER_HITBOX_CONFIG.torsoOffsetY*scale,radius:PLAYER_HITBOX_CONFIG.torsoRadius*scale};
+function getPlayerTorsoPoint(x=player.x,y=player.y,scale=getPlayerHitboxScale(),includeClimb=true) {
+    const height=includeClimb&&typeof mapTestClimbVisualHeight==='function'?mapTestClimbVisualHeight():0;
+    return {x,y:y+(PLAYER_HITBOX_CONFIG.torsoOffsetY-height)*scale,radius:PLAYER_HITBOX_CONFIG.torsoRadius*scale};
 }
 // 표시되는 스프라이트의 크기와 자세를 따라 피해 판정 영역을 계산합니다.
 function getPlayerDamageHitbox(x=player.x,y=player.y,scale=getPlayerHitboxScale()) {

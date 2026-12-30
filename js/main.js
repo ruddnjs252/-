@@ -707,7 +707,7 @@
             // 1. 발밑 그림자 (원근감 및 입체감)
             ctx.save();
             ctx.beginPath();
-            const shadowScale = playerPose.airborne ? 1 - playerPose.height / PLAYER_JUMP.height * 0.45 :
+            const shadowScale = playerPose.airborne ? Math.max(0.25, 1 - playerPose.height / PLAYER_JUMP.height * 0.45) :
                 (isWalking ? Math.max(0.7, 1 - (Math.abs(bounceY) / 5) * 0.25) : 1);
             const characterScale = typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1;
             ctx.ellipse(pCenterX, pCenterY + 12 * characterScale, 14 * shadowScale * characterScale, 6 * shadowScale * characterScale, 0, 0, Math.PI * 2);
