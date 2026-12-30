@@ -10,13 +10,15 @@
 
             if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return; 
 
+            if(typeof mapTestClimbLocked==='function'&&mapTestClimbLocked()&&e.code!=='Space')return;
+
             const introStates = ["title", "login", "intro", "lobby", "mapEditor", "npcMenu"];
             if (introStates.includes(gameState)) return; 
 
             if (e.code === "Space" && gameState === "playing") {
                 if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target.isContentEditable) return;
                 e.preventDefault();
-                if (!e.repeat) startPlayerJump();
+                if (!e.repeat && !(typeof mapTestClimbDown==='function'&&mapTestClimbDown())) startPlayerJump();
                 return;
             }
 
@@ -67,6 +69,7 @@
         });
 
         window.addEventListener("keyup", (e) => { 
+            if(e.code==='Space'&&typeof mapTestClimbUp==='function')mapTestClimbUp();
             keys[e.key] = false; 
             if (e.key.length === 1) keys[e.key.toLowerCase()] = false;
         });
@@ -113,7 +116,7 @@
         // [마우스/터치 월드 인터랙션 및 공격 처리기]
         function handleCanvasInteraction(clientX, clientY, isRightClick = false) {
             if (typeof isMenuOpen !== 'undefined' && isMenuOpen) return false; 
-            if (gameState !== "playing" || player.jump) return false;
+            if (gameState !== "playing" || player.jump || (typeof mapTestClimbLocked==='function'&&mapTestClimbLocked())) return false;
             if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer()&&mapTestState.probeMode==="off")return false;
 
             const rect = canvas.getBoundingClientRect();
@@ -272,6 +275,7 @@
 
         // 윈도우 포커스 해제 시 상태 초기화
         window.addEventListener("blur", () => {
+            if(typeof mapTestClimbUp==='function')mapTestClimbUp(true);
             keys = {};
             isRightMouseDown = false;
             player.lockedTarget = null;
@@ -310,8 +314,10 @@
             if (btnJump) btnJump.addEventListener("pointerdown", (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                if(typeof mapTestClimbDown==='function'&&mapTestClimbDown()){btnJump.setPointerCapture?.(e.pointerId);return;}
                 startPlayerJump();
             });
+            if(btnJump){btnJump.addEventListener('pointerup',()=>{if(typeof mapTestClimbUp==='function')mapTestClimbUp();});btnJump.addEventListener('pointercancel',()=>{if(typeof mapTestClimbUp==='function')mapTestClimbUp(true);});}
 
             let touchId = null;
             let startX = 0, startY = 0;

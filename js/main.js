@@ -237,7 +237,9 @@
                 let nextX = player.x;
                 let nextY = player.y;
 
-                if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer()){
+                if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&updateMapTestClimb(isMenuOpen?0:motionDelta)){
+                    nextX=player.x;nextY=player.y;
+                } else if(typeof isMapTestPlay==="function"&&isMapTestPlay()&&!mapTestControlsPlayer()){
                     updateMapTestActorMovement(typeof isMenuOpen!=="undefined"&&isMenuOpen?{x:0,y:0,moving:false}:getPlayerMoveInput());player.walkTimer=0;
                 } else if (player.jump) {
                     const next = advancePlayerJump(typeof isMenuOpen !== "undefined" && isMenuOpen ? 0 : motionDelta);
@@ -696,7 +698,7 @@
             const isWalking = !playerPose.airborne && player.walkTimer > 0;
             const bounceY = -playerPose.height;
 
-            const hideLocalPlayer=!!testViewer&&!mapTestSubjectInVision(mapTestSubject("self"));
+            const hideLocalPlayer=!!testViewer&&(!mapTestSubjectInVision(mapTestSubject("self"))||mapTestClimbHidden(testViewer));
             const clipLocalPlayer=!!testViewer&&(hideLocalPlayer||!mapTestMayReveal(testViewer,mapTestSubject("self")));
             function clipTestPlayer(){if(hideLocalPlayer){ctx.beginPath();ctx.rect(0,0,0,0);ctx.clip();}else clipMapTestHiddenSubject(ctx,mapTestSubject("self"));}
             if(clipLocalPlayer){ctx.save();clipTestPlayer();}

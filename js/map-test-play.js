@@ -170,7 +170,7 @@ function startMapTestPlay(source) {
     } catch(error) { return {ok:false,message:error.message||"테스트 맵을 만들지 못했습니다."}; }
     mapTestState.snapshot=original;mapTestState.block=data.block;mapTestState.width=data.width;mapTestState.height=data.height;mapTestState.spawn=data.spawn;mapTestState.goblins=data.goblins;
     mapTestState.walls=data.walls;mapTestState.visionWalls=data.visionWalls;mapTestState.visionCells=data.visionCells;mapTestState.visionCache=null;mapTestState.characterScale=1;mapTestState.revealScale=1;mapTestState.dotScale=1;mapTestState.dotRows=3;mapTestState.baseWidth=sandbox.player.width;mapTestState.baseHeight=sandbox.player.height;mapTestState.vision=false;mapTestState.monsterAI=true;mapTestState.showHitboxes=false;
-    UTUWall.reset();document.getElementById("mapTestFade").value="1";document.getElementById("mapTestFadeValue").textContent="1.0배";
+    UTUWall.reset();resetMapTestClimb();document.getElementById("mapTestFade").value="1";document.getElementById("mapTestFadeValue").textContent="1.0배";
     for(const id of ["mapTestReveal","mapTestDots"]){document.getElementById(id).value="1";document.getElementById(`${id}Value`).textContent="1.0배";}document.getElementById("mapTestDotRows").value="3";document.getElementById("mapTestDotRowsValue").textContent="3줄";mapTestState.probeMode="off";mapTestState.probes=[];document.getElementById("mapTestProbeMode").value="off";document.getElementById("mapTestProbeHelp").hidden=true;setMapTestSettingsOpen(true);
     player=sandbox.player;myInventoryItems=sandbox.myInventoryItems;window.myInventoryItems=myInventoryItems;personalStorage=sandbox.personalStorage;
     containerMaps=sandbox.containerMaps;gridMap=sandbox.gridMap;storageMap=sandbox.storageMap;quest=sandbox.quest;dolpha=sandbox.dolpha;
@@ -199,7 +199,7 @@ function exitMapTestPlay() {
     fieldItems=saved.fieldItems;targetedFieldItem=saved.targetedFieldItem;projectiles=saved.projectiles;floatingTexts=saved.floatingTexts;visualEffects=saved.visualEffects;
     camera=saved.camera;cameraZoom=saved.zoom;window.cameraZoom=cameraZoom;currentMap=saved.currentMap;
     inventory=saved.inventory;equipment=saved.equipment;totalFreePoints=saved.totalFreePoints;tempSelectedJobs=saved.tempSelectedJobs;
-    clearMapTestActors();mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;mapTestState.revealScale=1;mapTestState.dotScale=1;mapTestState.dotRows=3;mapTestState.probeMode="off";mapTestState.probes=[];mapTestState.testWallEntries=null;UTUWall.reset();
+    resetMapTestClimb();clearMapTestActors();mapTestState.active=false;mapTestState.block=null;mapTestState.goblins=[];mapTestState.snapshot=null;mapTestState.walls=[];mapTestState.visionWalls=[];mapTestState.visionCells=new Map();mapTestState.visionCache=null;mapTestState.revealScale=1;mapTestState.dotScale=1;mapTestState.dotRows=3;mapTestState.probeMode="off";mapTestState.probes=[];mapTestState.testWallEntries=null;UTUWall.reset();
     keys={};isMenuOpen=false;sysMenuOverlay.style.display="none";document.getElementById("deathUI").style.display="none";
     document.getElementById("vpad-container").style.display=saved.vpadDisplay;mapTestToolbar.hidden=true;gameState="mapEditor";
     mapToolScreen.inert=false;mapToolScreen.setAttribute("aria-hidden","false");mapToolScreen.classList.remove("hidden-screen");
@@ -214,7 +214,7 @@ function updateMapTestPlay() {
     updateMapTestProbes();
     renderMapTestActorControls();
     if(player.currentHp+(player.bonusHp||0)<=0){
-        resetPlayerJump();player.x=mapTestState.spawn.x;player.y=mapTestState.spawn.y;player.currentHp=player.maxHp;player.bonusHp=0;player.currentStamina=player.maxStamina;
+        resetPlayerJump();clearMapTestClimb();player.x=mapTestState.spawn.x;player.y=mapTestState.spawn.y;player.currentHp=player.maxHp;player.bonusHp=0;player.currentStamina=player.maxStamina;
         if(typeof getPlayerHeartLayout==="function")getPlayerHeartLayout();setMapTestMessage("테스트 중 체력이 소진되어 시작 위치에서 다시 시작했습니다.");
     }
 }
@@ -237,18 +237,24 @@ function explodeMapTestBomb(targetX,targetY){
     const foot=getPlayerFootHitbox(subject.actor.x,subject.actor.y,subject.scale),t=wall.tile;
     const dx=Math.max(t.x-foot.cx,0,foot.cx-(t.x+t.w)),dy=Math.max(t.y-foot.cy,0,foot.cy-(t.y+t.h));
     if(Math.hypot(dx,dy)>MAP_TEST_TILE_SIZE){setMapTestMessage("시험 폭탄 · 벽에 더 가까이 가세요.");return true;}
-    const result=UTUWall.applyBomb(mapTestState.walls,wall.id);
+    const result=destroyMapTestWall(wall);
     if(result.status==="protected"){setMapTestMessage("시험 폭탄 · 외곽벽은 임시로 파괴할 수 없습니다.");return true;}
     if((result.status==="damaged"||result.status==="destroyed")&&typeof addVisualEffect==="function")addVisualEffect(Math.max(t.x,Math.min(foot.cx,t.x+t.w)),Math.max(t.y,Math.min(foot.cy,t.y+t.h)),22,"#ffab45");
     if(result.status==="damaged"){setMapTestMessage(`시험 폭탄 · 파괴까지 ${result.remaining}개 남음`);return true;}
     if(result.status==="destroyed"){
-        mapTestState.block.tiles[y][x]="floor";
-        mapTestState.visionWalls=buildMapTestVisionWalls(mapTestState.block,mapTestState.walls);
-        mapTestState.visionCells=buildMapTestVisionCells(mapTestState.block,mapTestState.walls);
-        mapTestState.visionCache=null;mapTestState.testWallEntries=null;
-        setMapTestMessage("시험 폭탄 · 벽 하나 파괴");
+        if(!result.climber)setMapTestMessage("시험 폭탄 · 벽 하나 파괴");
     }
     return true;
+}
+function destroyMapTestWall(wall){
+    const result=UTUWall.applyBomb(mapTestState.walls,wall.id);
+    if(result.status==='destroyed'){
+        const x=Math.floor(wall.tile.x/MAP_TEST_TILE_SIZE),y=Math.floor(wall.tile.y/MAP_TEST_TILE_SIZE);
+        mapTestState.block.tiles[y][x]='floor';mapTestState.visionWalls=buildMapTestVisionWalls(mapTestState.block,mapTestState.walls);
+        mapTestState.visionCells=buildMapTestVisionCells(mapTestState.block,mapTestState.walls);mapTestState.visionCache=null;mapTestState.testWallEntries=null;
+        result.climber=!!mapTestClimb.climb&&mapTestClimb.climb.wallId===wall.id;mapTestClimbOnWallDestroyed(wall.id);
+    }
+    return result;
 }
 function updateMapTestProbes(){
     for(const p of mapTestState.probes){

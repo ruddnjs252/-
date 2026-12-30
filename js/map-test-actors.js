@@ -64,7 +64,7 @@ function prepareMapTestWallFrame(now,playerFrame){
                 {actorKey:subject.id,revealScale:mapTestState.revealScale,dotScale:mapTestState.dotScale,dotRows:mapTestState.dotRows});
         }
         const inVision=mapTestSubjectInVision(subject),visible=mapTestMayReveal(viewer,subject)&&inVision;
-        entries.push({subject,frame,visible,bodyVisible:inVision&&(visible||!mapTestSubjectBehind(subject))});
+        entries.push({subject,frame,visible,bodyVisible:inVision&&!(subject.id==='self'&&mapTestClimbHidden(viewer))&&(visible||!mapTestSubjectBehind(subject))});
     }
     mapTestState.testWallEntries=entries;return UTUWall.combineFrames(mapTestState.walls,entries);
 }
@@ -128,7 +128,7 @@ function installMapTestActorControls(){
     controls.insertAdjacentHTML("beforeend",`<label for="mapTestControlActor">조작 대상<select id="mapTestControlActor"><option value="self">나</option><option value="ally">아군</option><option value="enemy">적</option></select></label>
         <label for="mapTestViewActor">보는 시점<select id="mapTestViewActor"><option value="self">나</option><option value="ally">아군</option><option value="enemy">적</option></select></label>
         <button id="mapTestGoggles" type="button" aria-pressed="false">투시 고글: 벗음</button>`);
-    document.getElementById("mapTestControlActor").addEventListener("change",event=>{if(!isMapTestPlay())return;if(player.jump){event.currentTarget.value=mapTestState.testControl;setMapTestMessage("점프가 끝난 뒤 조작 대상을 바꿔 주세요.");return;}mapTestState.testControl=event.currentTarget.value;keys={};event.currentTarget.blur();renderMapTestActorControls();});
+    document.getElementById("mapTestControlActor").addEventListener("change",event=>{if(!isMapTestPlay())return;if(player.jump||mapTestClimbLocked()){event.currentTarget.value=mapTestState.testControl;setMapTestMessage("점프나 벽타기가 끝난 뒤 조작 대상을 바꿔 주세요.");return;}mapTestClimbUp(true);mapTestState.testControl=event.currentTarget.value;keys={};event.currentTarget.blur();renderMapTestActorControls();});
     document.getElementById("mapTestViewActor").addEventListener("change",event=>{if(!isMapTestPlay())return;mapTestState.testViewer=event.currentTarget.value;mapTestState.visionCache=null;keys={};event.currentTarget.blur();renderMapTestActorControls();});
     for(const id of ["mapTestControlActor","mapTestViewActor"])document.getElementById(id).addEventListener("keydown",event=>event.stopPropagation());
     document.getElementById("mapTestGoggles").addEventListener("click",toggleMapTestGoggles);

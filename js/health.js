@@ -104,8 +104,9 @@ function getPlayerHeartLayout() {
     return layout;
 }
 
-function applyPlayerDamage(damage) {
+function applyPlayerDamage(damage,options={}) {
     if (!Number.isFinite(damage) || damage <= 0) return { absorbed: false, damage: 0 };
+    if(typeof mapTestClimbOnHit==='function')mapTestClimbOnHit(options);
     const armor = player.equipment?.chest;
     const shields = getArmorShields(armor);
     const layout = getPlayerHeartLayout();

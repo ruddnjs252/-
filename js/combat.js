@@ -43,7 +43,7 @@ window.updateArrowCountUI = updateArrowCountUI;
 
 // [활 차징 공격 시스템]
 function startBowCharging() {
-    if (gameState !== "playing" || player.jump) return false;
+    if (gameState !== "playing" || player.jump || (typeof mapTestClimbLocked==='function'&&mapTestClimbLocked())) return false;
     const wpn = player.equipment?.mainWeapon;
     const isBow = wpn && (wpn.baseId === "bow_basic" || (typeof ITEM_DB !== "undefined" && ITEM_DB[wpn.baseId]?.weaponType === "bow"));
     if (!isBow) return false;
@@ -71,7 +71,7 @@ function cancelBowCharging() {
 window.cancelBowCharging = cancelBowCharging;
 
 function releaseBowShot(wMouseX, wMouseY) {
-    if (player.jump) { cancelBowCharging(); return false; }
+    if (player.jump || (typeof mapTestClimbLocked==='function'&&mapTestClimbLocked())) { cancelBowCharging(); return false; }
     if (!isBowCharging) return false;
 
     const wpn = player.equipment?.mainWeapon;
@@ -200,7 +200,7 @@ window.releaseBowShot = releaseBowShot;
 
 // [좌클릭 기본 공격 로직: 근접 무기(검/도끼/지팡이)]
 function executeBasicAttack(wMouseX, wMouseY) {
-    if (gameState !== "playing" || player.jump) return false;
+    if (gameState !== "playing" || player.jump || (typeof mapTestClimbLocked==='function'&&mapTestClimbLocked())) return false;
     if (typeof attackTimer !== 'undefined' && attackTimer > 0) return false;
 
     const wpn = player.equipment?.mainWeapon;

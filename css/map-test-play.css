@@ -14,4 +14,6 @@
 .map-test-controls input[type="range"] { display:block; width:100%; margin:4px 0 0; accent-color:#9cd6b7; cursor:pointer; }
 .map-test-controls button { padding:6px 9px; border:1px solid #658d7d; border-radius:4px; background:#2c5145; color:#effff5; font:inherit; cursor:pointer; }
 .map-test-controls button[aria-pressed="false"] { border-color:#657574; background:#36413f; color:#c4d0c9; }
+#mapTestClimbToggle { padding:2px 6px; }
+#mapTestClimbDetails { font-size:12px; }
 .map-test-ratio { margin-top:5px; color:#b7d0c2; font-size:11px; }

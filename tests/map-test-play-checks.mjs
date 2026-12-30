@@ -7,6 +7,7 @@ import {checkMapTestVisibility} from './map-test-visibility-checks.mjs';
 import {checkMapTestPhysics} from './map-test-physics-checks.mjs';
 import {checkHHView} from './hh-view-checks.mjs';
 import {checkMapTestBomb} from './map-test-bomb-checks.mjs';
+import {checkMapTestClimb} from './map-test-climb-checks.mjs';
 
 export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}) {
     const click=async selector=>{const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('대상 없음');e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);await send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});};
@@ -58,6 +59,7 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     const wallsBeforeWeapons=await evaluate('mapTestState.walls.length');
     await checkMapTestPhysics({evaluate,send,frames,capture});
     assert.equal(await evaluate('mapTestState.walls.length'),wallsBeforeWeapons,'화살과 시험 투척은 벽을 파괴하지 않음');
+    await checkMapTestClimb({evaluate,send,press,frames});
     assert.deepEqual(await evaluate(`({radius:mapTestState.revealScale,dots:mapTestState.dotScale,range:document.getElementById('mapTestReveal').value,thickness:document.getElementById('mapTestDots').value})`),{radius:1,dots:1,range:'1',thickness:'1'},'소멸범위와 땡땡이 기본값');
     const setEffect=(id,value)=>evaluate(`(()=>{const input=document.getElementById(${JSON.stringify(id)});input.value=${JSON.stringify(String(value))};input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     assert.deepEqual(await evaluate(`({rows:mapTestState.dotRows,label:document.getElementById('mapTestDotRowsValue').textContent})`),{rows:3,label:'3줄'},'땡땡이 기본 줄 수');
@@ -203,11 +205,13 @@ export async function checkMapTestPlay({send,evaluate,until,downloadDir,capture}
     assert.equal((await current()).tiles[1][1],saved.tiles[1][1],'테스트 복사본 변경이 편집 블록을 건드리지 않음');
     assert.equal(await evaluate('getCombatEnemies()[0].active'),false,'테스트 고블린 사망 시 기존 던전 리스폰을 사용하지 않음');
     await setSize(50);await setEffect('mapTestReveal',2);await setEffect('mapTestDots',.5);await setEffect('mapTestDotRows',6);await evaluate(`mapTestState.probeMode='stick';mapTestState.probes.push({x:2,y:3,vx:1,vy:0,mode:'stick',life:30,stuck:true})`);await click('#mapTestVision');await click('#mapTestAI');await click('#mapTestHitboxes');await click('#mapTestGoggles');assert.equal(await evaluate(`player.equipment.head.baseId`),'dev_test_sight_goggles','고글을 착용한 상태로 테스트 종료');
+    await evaluate(`mapTestClimb.enabled=true;mapTestClimb.speed=2;mapTestClimb.holdMs=500`);
     assert.deepEqual(await current(),saved,'테스트 설정은 블록 JSON에 기록되지 않음');
     await click('#mapTestReturn');
     assert.equal(await evaluate('gameState'),'mapEditor');assert.deepEqual(await current(),saved);assert.deepEqual(await evaluate('UTUMapEditor.getView()'),view,'편집 화면 시점 보존');
     assert.deepEqual(await evaluate(`({radius:mapTestState.revealScale,dots:mapTestState.dotScale})`),{radius:1,dots:1},'테스트 종료 시 임시 시각 설정 초기화');
     assert.equal(await evaluate('mapTestState.dotRows'),3,'종료 시 줄 수 초기화');
+    assert.deepEqual(await evaluate(`({enabled:mapTestClimb.enabled,speed:mapTestClimb.speed,hold:mapTestClimb.holdMs,climb:mapTestClimb.climb,fall:mapTestClimb.fall,stun:mapTestClimb.stun})`),{enabled:false,speed:1,hold:250,climb:null,fall:null,stun:0},'편집기로 돌아오면 벽타기 시험 상태 초기화');
     assert.deepEqual(await evaluate(`({mode:mapTestState.probeMode,count:mapTestState.probes.length})`),{mode:'off',count:0},'종료 시 시험 투척과 모드 삭제');
     assert.deepEqual(await evaluate(`[titleScreen,loginScreen,animScreen].map(layer=>layer.style.display)`),introDisplays,'편집기 복귀 시 이전 인트로 레이어 상태 복원');
     assert.equal(await evaluate(`document.querySelector('#cadInspector input[aria-label="파밍 상자 옵션"]').value`),'아직 적용하지 않은 입력','적용 전 옵션 입력도 보존');
