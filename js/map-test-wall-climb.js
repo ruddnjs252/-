@@ -6,8 +6,14 @@ function mapTestClimbEnabled(){return typeof isMapTestPlay==='function'&&isMapTe
 function mapTestClimbLocked(){return mapTestClimbEnabled()&&(!!mapTestClimb.climb||!!mapTestClimb.fall||!!mapTestClimb.knockback||mapTestClimb.stun>0);}
 function mapTestClimbKnockbackPose(){const k=mapTestClimb.knockback||mapTestClimb.fall;if(!mapTestClimbEnabled()||!k)return 0;const t=Math.min(1,k.elapsed/k.duration);return (k.fromHeight||0)*(1-t)+Math.sin(Math.PI*t)*20;}
 function mapTestClimbHidden(viewer){return !!(mapTestClimb.climb||mapTestClimb.fall)&&viewer&&!mapTestMayReveal(viewer,mapTestSubject('self'));}
-// 양쪽에서 오르거나 떨어지는 동안 자기 소멸을 만들지 않습니다.
-function mapTestClimbSuppressReveal(){return !!(mapTestClimbEnabled()&&(mapTestClimb.climb||mapTestClimb.fall||mapTestClimb.knockback));}
+// 벽 뒤에서 시작한 소멸은 꼭대기를 넘기 전과 원래 면으로 낙하하는 동안 유지합니다.
+function mapTestClimbRevealAnchor(){
+    if(!mapTestClimbEnabled())return null;
+    const c=mapTestClimb.climb||mapTestClimb.fall?.c;
+    if(!c?.revealAnchor||c.phase!=='climb'||!mapTestState.walls.some(w=>w.id===c.wallId))return null;
+    return c.revealAnchor;
+}
+function mapTestClimbSuppressReveal(){return !!(mapTestClimbEnabled()&&(mapTestClimb.climb||mapTestClimb.fall||mapTestClimb.knockback)&&!mapTestClimbRevealAnchor());}
 function mapTestClimbPose(){
     const c=mapTestClimb.climb;if(!mapTestClimbEnabled()||!c)return null;
     const ascent=Math.abs(c.crest[c.axis]-c.start[c.axis]),descent=Math.abs(c.crest[c.axis]-c.target[c.axis]),up=c.progress<=ascent;
@@ -72,7 +78,9 @@ function startMapTestClimb(contact){
     const distance=Math.abs(end-player[axis])+foot.radius+back+1;
     const firstHitbox=UTUWall.firstProjectileHitbox([wall],fromX,fromY,fromX+(axis==='x'?sign*distance:0),fromY+(axis==='y'?sign*distance:0));
     const scale=getPlayerHitboxScale(),crestFoot=getPlayerFootHitbox(crest.x,crest.y,scale),hhTop=wall.physics.y,peakHeight=Math.max(0,(crestFoot.cy-hhTop)/scale);
-    mapTestClimb.climb={wallId:wall.id,allowedWalls:contact.allowedWalls,axis,sign,start,crest,target,hhFar,hhTop,peakHeight,firstHitbox,phase:'climb',progress:0,waiting:false};
+    const revealWalls=mapTestState.walls.filter(w=>contact.allowedWalls.includes(w.id));
+    const revealAnchor=firstHitbox==='hh'&&UTUWall.revealInfo(revealWalls,torso.x,torso.y,1,player.y,torso.radius)?{...torso}:null;
+    mapTestClimb.climb={wallId:wall.id,allowedWalls:contact.allowedWalls,axis,sign,start,crest,target,hhFar,hhTop,peakHeight,firstHitbox,revealAnchor,phase:'climb',progress:0,waiting:false};
     resetPlayerJump();player.lastLanding=null;player.walkTimer=0;player.sprintTimer=0;attackTimer=0;if(typeof cancelBowCharging==='function')cancelBowCharging();
     setMapTestMessage('벽타기 시험 · 오르는 중');
 }

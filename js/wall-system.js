@@ -219,7 +219,10 @@ const UTUWall = (() => {
     function prepareFrame(walls,x,y,scale,now,bodyY=y,bodyWidth=32,bodyHeight=46,torso={x,y,radius:0},options={}) {
         const bounded=value=>Number.isFinite(value)?Math.max(.5,Math.min(2,value)):1;
         const revealScale=bounded(options.revealScale),dotScale=bounded(options.dotScale),dotRows=Number.isInteger(options.dotRows)?Math.max(1,Math.min(6,options.dotRows)):3;
-        const radius=config.revealRadius*scale*revealScale,info=options.suppressReveal?null:revealInfo(walls,torso.x,torso.y,radius,bodyY,torso.radius);
+        const radius=config.revealRadius*scale*revealScale,anchor=options.revealAnchor||torso;
+        let info=options.suppressReveal?null:revealInfo(walls,anchor.x,anchor.y,radius,bodyY,anchor.radius);
+        // 벽 뒤에서 오를 때 판정 기준은 유지하되 소멸 위치는 움직이는 몸을 따라갑니다.
+        if(info&&options.revealAnchor)info={...info,x:torso.x};
         const key=options.actorKey||"player",animation=hhEffects.animations.get(key)||{reveal:0,lastTime:0,lastInfo:null};hhEffects.animations.set(key,animation);
         const dt=animation.lastTime?Math.max(0,Math.min((now-animation.lastTime)/1000,0.1)):0;animation.lastTime=now;
         animation.reveal=options.suppressReveal?0:Math.max(0,Math.min(1,animation.reveal+(info?1:-1)*dt*hhEffects.speed/config.fadeSeconds));
@@ -230,7 +233,9 @@ const UTUWall = (() => {
         const current=info||(lastInfo?{...lastInfo,x,y:Math.min(bodyY,lastInfo.line-radius)}:null);
         const cut=current&&reveal>0?{...current,y:Math.min(bodyY,current.line-radius*reveal),radius:radius*reveal}:null;
         const range=Math.max(radius,bodyHeight*scale)+4;
-        const foreground=walls.filter(w=>y<=w.hit.y&&w.visual.x<x+range&&w.visual.x+w.visual.w>x-range&&w.visual.y<bodyY+range&&w.visual.y+w.visual.h>bodyY-range);
+        // 벽타기 중 지면 좌표가 h를 지나가도 기존 소멸이 끝날 때까지 벽을 전경에 둡니다.
+        const foregroundY=options.revealAnchor?options.revealAnchor.y:y;
+        const foreground=walls.filter(w=>foregroundY<=w.hit.y&&w.visual.x<x+range&&w.visual.x+w.visual.w>x-range&&w.visual.y<bodyY+range&&w.visual.y+w.visual.h>bodyY-range);
         return {foreground,foregroundSet:new Set(foreground),cut,reveal,dotScale,dotRows,targetRadius:radius,body:{x:x-bodyWidth*scale/2,y:bodyY-bodyHeight*scale/2,w:bodyWidth*scale,h:bodyHeight*scale}};
     }
     // 플레이어 뒤에 놓일 벽은 바닥 위에 먼저 그립니다. 전경 벽은 아직 그리지 않습니다.

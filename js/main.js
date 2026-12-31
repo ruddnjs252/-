@@ -462,7 +462,7 @@
             const wallScale = typeof getMapTestCharacterScale === "function" ? getMapTestCharacterScale() : 1;
             const wallBodyY = pCenterY + (PLAYER_FOOT_OFFSET - PLAYER_RENDER_HEIGHT / 2 - getPlayerPose().height) * wallScale;
             const wallTorso = getPlayerTorsoPoint(pCenterX,pCenterY,wallScale),wallDamage = getPlayerDamageHitbox(pCenterX,pCenterY,wallScale);
-            const wallOptions = typeof isMapTestPlay === "function" && isMapTestPlay() ? {revealScale:mapTestState.revealScale,dotScale:mapTestState.dotScale,dotRows:mapTestState.dotRows,suppressReveal:mapTestClimbSuppressReveal()} : undefined;
+            const wallOptions = typeof isMapTestPlay === "function" && isMapTestPlay() ? {revealScale:mapTestState.revealScale,dotScale:mapTestState.dotScale,dotRows:mapTestState.dotRows,suppressReveal:mapTestClimbSuppressReveal(),revealAnchor:mapTestClimbRevealAnchor()} : undefined;
             const wallNow=performance.now();
             const playerWallFrame = wallScene ? UTUWall.prepareFrame(getActiveWallGeometry(),pCenterX,pCenterY,wallScale,wallNow,wallBodyY,wallDamage.w/wallScale,wallDamage.h/wallScale,wallTorso,wallOptions) : null;
             if(testViewer)updateMapTestClimbLandingOverlay(playerWallFrame);
